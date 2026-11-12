@@ -1,0 +1,237 @@
+# Rama `feature/home-claude` — Feature flags, mocks por sección y camino al back
+
+> Resumen reconstruido a partir del código el 2026-10-19.
+> Base: commit `195414c feat: Agrega cambios para manejo de mocks`. **Todo lo de este documento está sin commitear.**
+
+---
+
+## 1. La idea en una frase
+
+Cada **página** y cada **sección / comportamiento** de la app se puede prender o apagar por ambiente, y cada sección decide por separado si sus datos vienen de un **mock** o de la **API real**. Así podemos diseñar y validar con datos simulados, conectar el back sección por sección, y solo dejar visible en staging y producción lo que ya está aprobado.
+
+```
+                    ┌──────────── test (local) ────────────┐   staging        producción
+Página  (menú+ruta) │ on/off                                │   on/off         on/off
+Sección / feature   │ on/off  +  Mock | API  (DevPanel)     │   on/off         on/off
+Origen de datos     │ el que diga el flag                   │   siempre API    siempre API
+MSW (mocks)         │ arranca si algún flag tiene useMock   │   nunca          nunca
+DevPanel (⚙)        │ sí                                    │   no existe      no existe
+```
+
+---
+
+## 2. Qué cambió en esta rama
+
+### 2.1 Sistema de feature flags (nuevo)
+
+| Archivo | Qué es |
+|---|---|
+| `src/types/feature-flags.ts` | Forma de los flags. En **test** cada feature es `{ enabled, useMock }`; en **staging/producción** es solo `boolean`. Las páginas son `boolean` en los tres. |
+| `src/config/flags.testing.ts` | Flags del ambiente test (control total: visible + mock/API). Se llama `.testing` y no `.test` porque Vitest trataría `*.test.ts` como suite. |
+| `src/config/flags.staging.ts` | Flags de staging: solo lo aprobado por QA. Sin mocks. |
+| `src/config/flags.production.ts` | Flags de producción: solo lo listo y aprobado. Sin mocks. |
+| `src/config/featureRegistry.ts` | Lista documental de todos los features. **Hoy no la usa ningún código**; sirve de índice. |
+| `src/config/navigation.ts` | Única fuente de los menús (sidebar, tabs móviles, menú de cuenta). Cada entrada se liga a su flag de página. También dice a qué página pertenece cada grupo de features (`featureSectionPage`). |
+| `src/composables/useFeatureFlags.ts` | Lee `VITE_ENV`, devuelve los flags del ambiente y expone helpers: `isEnabled()`, `useMock()`, `isPageEnabled()`, `isTestEnv()`. En test mezcla los overrides guardados por el DevPanel. |
+| `src/env.d.ts` | Tipado de `VITE_ENV: 'test' \| 'staging' \| 'production'`. |
+| `.env.test`, `.env.staging`, `.env.production` | Definen `VITE_ENV`. ⚠️ Ver pendiente §7.1: hoy Quasar **no** los carga. |
+
+### 2.2 Panel de desarrollo (nuevo) — `src/components/dev/DevPanel.vue`
+
+- Botón flotante ⚙ abajo a la derecha, **solo con `VITE_ENV=test`**. En staging/producción el componente ni siquiera se incluye en el build (se importa condicionado en `MainLayout.vue`).
+- Lista las páginas agrupadas como el menú (Menú principal / Cuenta). Cada página tiene su check y, desplegados, sus features con:
+  - check → `enabled` (se ve o no),
+  - toggle **Mock | API** → `useMock`.
+- **Aplicar y recargar** guarda los cambios en `localStorage` (`numa-test-overrides`) y recarga. **Reset** los borra y vuelve a lo que diga `flags.testing.ts`.
+- Los overrides son **por navegador**: no afectan a nadie más ni se versionan.
+- Se agregó `@tabler/icons-webfont` para los íconos del panel.
+
+### 2.3 Navegación y rutas controladas por flags
+
+- `SidebarNav.vue` y `MainLayout.vue` ya no tienen los menús escritos a mano: los leen de `navigation.ts` y solo muestran páginas con flag activo.
+- `router/index.ts`: si alguien entra por URL a una página apagada, se le redirige a la primera página activa del menú; si no hay ninguna, a la nueva ruta `page-unavailable` (`/unavailable`, usa `ComingSoon.vue`).
+
+### 2.4 Home: de un solo endpoint a un endpoint por sección
+
+Antes: `GET /api/home` traía todo; si fallaba, se caía la Home completa.
+Ahora:
+
+| Sección | Flag | Endpoint | Composable |
+|---|---|---|---|
+| Saludo | `home.welcomeMessage` | `GET /api/home/greeting` | `useHomeGreeting()` |
+| Avisos | `home.alerts` | `GET /api/home/alerts` | `useHomeAlerts()` |
+| Hoy (comidas) | `home.mealSlots` | `GET /api/home/meals` | `useHomeMeals()` |
+| Casa | `home.houseMembers` | `GET /api/home/house-members` | `useHouseMembers()` |
+
+- `services/home.service.ts`: `HOME_ENDPOINTS` + una función `fetch` por sección. Si el servidor responde algo que no es JSON (el dev server devuelve `index.html` cuando el endpoint no existe) se trata como error.
+- `composables/useHomeData.ts`: una query de TanStack por sección; si el flag está apagado, **no se hace la petición** (`enabled: false`).
+- `pages/HomePage.vue`: cada sección tiene sus propios estados — **cargando** (skeleton), **error** (`SectionError` con Reintentar), **vacío**, **éxito**. El banner de **sin conexión** se mantiene a nivel página. Una falla ya no tumba al resto (regla 6 de los 5 estados).
+- `components/common/SectionError.vue` (nuevo): error de una sola sección con botón Reintentar.
+- `types/home.types.ts`: `HomeData` pasa a `HomeGreeting` (solo usuario y fecha).
+
+### 2.5 Mocks (MSW) gobernados por flags
+
+- `boot/msw.ts`: antes arrancaba en cualquier `DEV`. Ahora arranca **solo si `VITE_ENV=test` y al menos un feature tiene `useMock: true`**. En staging/producción nunca.
+- `mocks/handlers/home.handler.ts`: un mock por endpoint. Cada handler pregunta al flag: si `useMock` → responde el mock; si no → `passthrough()` (la petición sigue a la API real).
+- `mocks/handlers/recipe.handler.ts` (nuevo): mocks de "Mis recetas" (listar, borrar, crear) con estado en memoria. Usa `*/api/...` porque `src/api/recipe.ts` llama a `VITE_API_URL` (otro origen). ⚠️ Estos handlers **no** consultan flags (ver §7.3).
+- `mocks/browser.ts`: registra ambos grupos de handlers.
+
+---
+
+## 3. Ambientes: qué se permite y qué no
+
+| | **test** (local / dev) | **staging** | **producción** |
+|---|---|---|---|
+| Archivo de flags | `flags.testing.ts` | `flags.staging.ts` | `flags.production.ts` |
+| Prender/apagar páginas | ✅ archivo + DevPanel | ✅ solo archivo (requiere deploy) | ✅ solo archivo (requiere deploy) |
+| Prender/apagar secciones | ✅ archivo + DevPanel | ✅ solo archivo | ✅ solo archivo |
+| Usar mocks | ✅ por sección | ❌ nunca (`useMock()` devuelve `false`) | ❌ nunca |
+| DevPanel | ✅ | ❌ no está en el build | ❌ no está en el build |
+| Features en desarrollo | ✅ visibles para trabajar | ❌ apagados hasta aprobación QA | ❌ apagados hasta estar listos |
+| Si `VITE_ENV` no está definido | — | — | **cae en producción** (default seguro) |
+
+Regla de promoción: **test → staging → producción**. Un feature se prende en staging solo cuando ya funciona contra la API real y QA lo aprobó; en producción, cuando además está validado con usuarios (regla 7).
+
+Estado actual de los flags:
+
+| Feature | test | staging | prod |
+|---|---|---|---|
+| `home.welcomeMessage` | on · Mock | on | on |
+| `home.mealSlots` | on · Mock | on | on |
+| `home.alerts` | on · Mock | off | off |
+| `home.houseMembers` | on · Mock | off | off |
+| `home.clickableMealSlot` | on · Mock | off | off |
+| `home.moodSelector` | on · Mock | off | off |
+| `home.ingredientConflict` / `preCookChecklist` / `nightReminder` | off | off | off |
+| `inventory.base` | on · API | on | on |
+| `inventory.reservations` / `approximateQuantity` | off | off | off |
+| `recipes.detail` | on · API | on | on |
+| `recipes.conditionalSteps` / `aiGeneration` | off | off | off |
+| `calendar`, `shopping` | off | off | off |
+| Todas las páginas | on | on | on |
+
+> ⚠️ Staging y producción tienen `welcomeMessage` y `mealSlots` encendidos, pero esos endpoints **todavía no existen en el back**. Si hoy se desplegara, esas secciones mostrarían su estado de error. Hay que apagarlos o tener el back antes de desplegar.
+
+---
+
+## 4. Cómo cambiar los flags manualmente
+
+### 4.1 Cambio rápido, solo en mi navegador (test)
+
+1. Correr la app con `VITE_ENV=test` (hoy viene de tu `.env.local`, ver §7.1).
+2. Clic en ⚙ (abajo a la derecha).
+3. Marcar/desmarcar páginas o features; elegir **Mock** o **API** por feature.
+4. **Aplicar y recargar**. Para volver a lo del repo: **Reset**.
+
+Úsalo para demos y pruebas. No se comparte con nadie.
+
+### 4.2 Cambio para todo el equipo (versionado)
+
+Editar el archivo del ambiente y hacer commit:
+
+```ts
+// src/config/flags.testing.ts
+home: {
+  alerts: { enabled: true, useMock: true },   // visible, datos simulados
+  alerts: { enabled: true, useMock: false },  // visible, datos de la API real
+  alerts: { enabled: false, useMock: true },  // oculto (no hace petición)
+}
+
+// src/config/flags.staging.ts  /  flags.production.ts
+home: {
+  alerts: true,   // visible (siempre contra la API real)
+  alerts: false,  // oculto
+}
+```
+
+- **Página completa** (menú + ruta): `pages.<pagina>: true | false`. Si se apaga, desaparece del menú y su URL redirige.
+- **Sección o comportamiento**: `<grupo>.<feature>`.
+- Recuerda: si tienes overrides del DevPanel guardados, **ganan sobre el archivo** en tu navegador. Haz Reset si no ves tu cambio.
+
+---
+
+## 5. Cómo agregar algo nuevo (mock primero)
+
+> Antes de tocar código: el dolor tiene que estar en `docs/Features.md` (regla 1).
+
+### 5.1 Nueva sección con datos (ej. "Conflicto de ingredientes" en la Home)
+
+1. **Declarar el flag** — TypeScript obliga a que los tres ambientes lo tengan:
+   - `src/types/feature-flags.ts` → agregar el key en `TestFlags.home` y `EnvFlags.home`.
+   - `flags.testing.ts` → `{ enabled: true, useMock: true }`.
+   - `flags.staging.ts` y `flags.production.ts` → `false`.
+   - `featureRegistry.ts` → agregarlo a la lista (documental).
+2. **Contrato de datos** — tipo en `src/types/home.types.ts` y endpoint en `HOME_ENDPOINTS` + función `fetch` en `home.service.ts`. Este contrato es lo que se acuerda con back.
+3. **Query** — composable con `useQuery({ ..., enabled: isEnabled(useFeatureFlags().home.<feature>) })`.
+4. **Mock** — en `home.handler.ts`: datos `mock<Algo>` y un `http.get(ENDPOINT, mockOrPassthrough('<feature>', datos))`. Agregar el key al tipo `HomeFlagKey`.
+5. **UI** — en la página: `v-if="isEnabled(flags.home.<feature>)"` y los cinco estados (cargando, vacío, éxito, error con `SectionError`, sin conexión).
+6. Validar con usuarios usando mocks. Probar el estado de error poniendo el toggle en **API** en el DevPanel (sin back, la sección debe mostrar error, no romper la página).
+
+### 5.2 Nuevo comportamiento (sin datos propios)
+
+Ej. `clickableMealSlot`, `moodSelector` (los flags ya existen pero **todavía ningún componente los consulta**).
+
+- Declarar el flag igual que en 5.1 paso 1.
+- En el componente: `const canClick = isEnabled(flags.home.clickableMealSlot)` y condicionar el comportamiento (`@click`, cursor, botón, etc.).
+- `useMock` solo importa si el comportamiento llama a un endpoint (ej. guardar el ánimo); en ese caso se le agrega handler como en 5.1.
+
+### 5.3 Nueva página
+
+1. `PageKey` en `feature-flags.ts` + `pages.<pagina>` en los tres archivos de flags.
+2. Ruta en `router/routes.ts` con un `name`.
+3. Entrada en `navigation.ts` (`mainNavItems` o `accountNavItems`) con ese `routeName`. Si la página tiene rutas hijas fuera del menú (como `recipe-detail`), agregarlas a `extraRoutePages`.
+4. Si la página tendrá su propio grupo de features, crear el grupo en `TestFlags`/`EnvFlags` y ligarlo en `featureSectionPage` (TypeScript lo exige).
+
+---
+
+## 6. Qué cambia cuando el back esté listo
+
+Para cada sección, en orden:
+
+1. **Back implementa el endpoint** con el contrato del tipo TS (§5.1 paso 2).
+2. **En test**, cambiar a `useMock: false` (primero en el DevPanel para probar, luego en `flags.testing.ts`). El handler hace `passthrough()` y la petición llega al back real. No se toca el componente.
+3. Verificar los cinco estados contra la API real.
+4. **Staging**: poner el flag en `true` en `flags.staging.ts` → deploy → QA.
+5. **Producción**: poner el flag en `true` en `flags.production.ts` cuando esté aprobado y validado.
+6. **Limpieza** (cuando la sección lleve un tiempo estable): borrar su mock del handler. Cuando ya no quede ningún `useMock: true`, MSW deja de arrancar solo.
+
+El código de mocks nunca corre en staging/producción, así que convivir con él mientras se migra no tiene riesgo para usuarios.
+
+---
+
+## 7. Pendientes y riesgos detectados
+
+### 7.1 `VITE_ENV` no llega a los builds desplegados ⚠️ (bloqueante para staging)
+- Quasar (app-vite 2.0.8) solo carga `.env`, `.env.local`, `.env.dev|prod`, `.env.local.dev|prod`, `.env.<modo>` (spa, capacitor…). **No** carga `.env.test`, `.env.staging` ni `.env.production`.
+- En local funciona porque tu `.env.local` (no versionado) tiene `VITE_ENV=test`.
+- El workflow `deploys3.yml` crea el `.env` sin `VITE_ENV` → **cualquier deploy (incluido `release/test`) usa los flags de producción**.
+- Opciones: agregar `echo "VITE_ENV=staging" >> .env` en el workflow según la rama, o configurar `build.envFiles` en `quasar.config.ts` para leer el archivo correcto. Hay que decidir también si el ambiente desplegado de `release/test` es "test" (con DevPanel y mocks) o "staging".
+
+### 7.2 Endpoints de la Home son relativos
+`home.service.ts` llama a `/api/home/...` en el mismo origen de la SPA, mientras `src/api/recipe.ts` usa `VITE_API_URL`. Al conectar el back hay que usar `VITE_API_URL` (y ajustar los handlers a `*/api/home/...`) o configurar un proxy.
+
+### 7.3 Mocks de "Mis recetas" sin flag
+`recipe.handler.ts` siempre responde con mock cuando MSW está activo, y no tiene flag propio. Consecuencias: no se puede pasar a API desde el DevPanel, y si todos los demás flags están en API, MSW no arranca y "Mis recetas" deja de tener mocks. Falta un flag (ej. `myRecipes.list`) y usar el mismo patrón `mockOrPassthrough`.
+
+### 7.4 Flags sin código detrás
+`clickableMealSlot`, `moodSelector`, `ingredientConflict`, `preCookChecklist`, `nightReminder`, `inventory.*`, `recipes.*`, `calendar`, `shopping` existen en configuración pero ningún componente los consulta todavía. Prenderlos no cambia nada hasta implementarlos.
+
+### 7.5 Staging/producción con secciones sin back
+Ver nota en §3: `welcomeMessage` y `mealSlots` encendidos sin endpoint real.
+
+### 7.6 Menores
+- `featureRegistry.ts` no se usa; o se elimina o se usa para validar los archivos de flags.
+- Datos mock con inconsistencias de nombre/inicial (`Cass` con inicial `S`).
+- `MainLayout` usa `mockHomeGreeting.user` como usuario del sidebar (placeholder hasta tener sesión/casa real).
+- No hay tests unitarios para `useFeatureFlags` (mezcla de overrides) ni para el guard del router.
+- Nada de esto está commiteado: conviene partirlo en commits (flags + DevPanel / navegación + router / Home por secciones / mocks de recetas).
+
+---
+
+## 8. Hacia dónde vamos
+
+1. **Ahora:** diseñar y validar la Home (y siguientes vistas) con mocks por sección en test, sin depender del back.
+2. **Contrato:** cada sección define su tipo y endpoint; eso se acuerda con back antes de implementarlo.
+3. **Integración gradual:** sección por sección, `useMock: false` en test → staging → producción, sin tocar componentes.
+4. **Releases seguros:** lo que no está aprobado vive en el código pero apagado en staging/producción; se libera cambiando un flag.
+5. **Siguiente paso técnico:** resolver §7.1 (que cada deploy sepa su ambiente), luego §7.2 y §7.3.

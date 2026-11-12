@@ -30,6 +30,8 @@ export const accountNavItems: NavItem[] = [
 // Rutas que pertenecen a una página sin estar en el menú
 const extraRoutePages: Record<string, PageKey> = {
   'recipe-detail': 'recipes',
+  'meal-detail': 'home',
+  'alerts-list': 'home',
 }
 
 // Página a la que pertenece una ruta; undefined = ruta sin flag (login, callback, 404…)

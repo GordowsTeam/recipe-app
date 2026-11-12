@@ -30,6 +30,7 @@ export interface TestFlags {
     welcomeMessage: TestFlag
     alerts: TestFlag
     mealSlots: TestFlag
+    slotsV2: TestFlag
     houseMembers: TestFlag
     clickableMealSlot: TestFlag
     moodSelector: TestFlag
@@ -57,6 +58,7 @@ export interface EnvFlags {
     welcomeMessage: EnvFlag
     alerts: EnvFlag
     mealSlots: EnvFlag
+    slotsV2: EnvFlag
     houseMembers: EnvFlag
     clickableMealSlot: EnvFlag
     moodSelector: EnvFlag

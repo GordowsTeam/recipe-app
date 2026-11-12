@@ -18,6 +18,7 @@ export const productionFlags: EnvFlags = {
     welcomeMessage: true, // ✅ en producción
     alerts: false,
     mealSlots: true, // ✅ en producción
+    slotsV2: false,
     houseMembers: false,
     clickableMealSlot: false,
     moodSelector: false,

@@ -1,5 +1,5 @@
 <template>
-  <q-page class="q-pa-md">
+  <q-page class="q-pa-md" :class="{ 'home-page--v2': showSlotsV2 }">
     <!-- SIN CONEXIÓN -->
     <q-banner v-if="!isOnline" class="bg-warning text-white q-mb-md" dense rounded>
       <template #avatar>
@@ -89,6 +89,10 @@
       <div v-else class="text-body2 text-grey-6 q-mb-md">Aún no has planeado nada para hoy.</div>
     </template>
 
+    <!-- COMIDAS (carrusel) + AVISOS · GET /api/home/slots + /api/home/alerts
+         Con slotsV2 reemplaza a las dos secciones de arriba. -->
+    <HomeSlotsSection v-if="showSlotsV2" class="q-mb-lg" />
+
     <!-- CASA · GET /api/home/house-members -->
     <template v-if="showHouseMembers">
       <div class="text-subtitle1 text-weight-medium q-mb-sm">Casa</div>
@@ -122,7 +126,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, ref } from 'vue'
 import { Notify } from 'quasar'
 import AlertBanner from 'src/components/common/AlertBanner.vue'
 import MealSlotCard from 'src/components/common/MealSlotCard.vue'
@@ -139,10 +143,18 @@ import { isEnabled, useFeatureFlags } from 'src/composables/useFeatureFlags'
 
 defineOptions({ name: 'HomePage' })
 
+// Carga diferida: su chunk (y el CSS de Tabler que importa) solo se descarga
+// si slotsV2 está prendido; con el flag apagado el Home no lo pide.
+const HomeSlotsSection = defineAsyncComponent(
+  () => import('src/components/home/HomeSlotsSection.vue'),
+)
+
 const flags = useFeatureFlags()
 const showGreeting = isEnabled(flags.home.welcomeMessage)
-const showAlerts = isEnabled(flags.home.alerts)
-const showMeals = isEnabled(flags.home.mealSlots)
+// slotsV2 reemplaza las secciones viejas de avisos y comidas (no se duplican)
+const showSlotsV2 = isEnabled(flags.home.slotsV2)
+const showAlerts = isEnabled(flags.home.alerts) && !showSlotsV2
+const showMeals = isEnabled(flags.home.mealSlots) && !showSlotsV2
 const showHouseMembers = isEnabled(flags.home.houseMembers)
 
 const greeting = useHomeGreeting()
@@ -178,3 +190,12 @@ const onViewSuggestions = (type: MealType) => {
   Notify.create({ type: 'info', message: `Sugerencias para ${type} — próximamente` })
 }
 </script>
+
+<style scoped>
+/* slotsV2: contenido centrado con ancho máximo (caben hasta 3 tarjetas de 420 px) */
+.home-page--v2 > * {
+  max-width: 1280px;
+  margin-left: auto;
+  margin-right: auto;
+}
+</style>

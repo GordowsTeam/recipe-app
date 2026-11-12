@@ -1,4 +1,5 @@
 import type { AlertItem, HomeGreeting, HouseMember, MealSlot } from 'src/types/home.types'
+import type { HomeSlotsResponse } from 'src/types/meal-slot'
 
 // Un endpoint por sección del home: cada uno se prende/apaga y se pasa de
 // mock a API por separado (ver src/config/flags.*.ts y home.handler.ts).
@@ -6,6 +7,7 @@ export const HOME_ENDPOINTS = {
   greeting: '/api/home/greeting',
   alerts: '/api/home/alerts',
   meals: '/api/home/meals',
+  slots: '/api/home/slots',
   houseMembers: '/api/home/house-members',
 } as const
 
@@ -29,6 +31,10 @@ export function fetchHomeAlerts(): Promise<AlertItem[]> {
 
 export function fetchHomeMeals(): Promise<MealSlot[]> {
   return getJson<MealSlot[]>(HOME_ENDPOINTS.meals)
+}
+
+export function fetchHomeSlots(): Promise<HomeSlotsResponse> {
+  return getJson<HomeSlotsResponse>(HOME_ENDPOINTS.slots)
 }
 
 export function fetchHouseMembers(): Promise<HouseMember[]> {

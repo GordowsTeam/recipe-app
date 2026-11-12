@@ -32,6 +32,20 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'Compras', message: 'La lista de compras estará disponible pronto.' }
       },
       {
+        // Placeholder: detalle de una comida del Home (slotsV2)
+        path: 'meals/:slotId',
+        name: 'meal-detail',
+        component: () => import('pages/ComingSoon.vue'),
+        meta: { title: 'Detalle de la comida', message: 'Pronto podrás ver y preparar esta comida desde aquí.' }
+      },
+      {
+        // Placeholder: lista completa de avisos del Home (slotsV2)
+        path: 'alerts',
+        name: 'alerts-list',
+        component: () => import('pages/ComingSoon.vue'),
+        meta: { title: 'Avisos', message: 'Pronto podrás ver todos tus avisos aquí.' }
+      },
+      {
         path: 'favorites',
         name: 'favorites',
         component: () => import('pages/FavoritesPage.vue')

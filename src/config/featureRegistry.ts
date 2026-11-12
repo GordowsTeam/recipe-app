@@ -19,6 +19,7 @@ export const featureRegistry = {
     'welcomeMessage',
     'alerts',
     'mealSlots',
+    'slotsV2',
     'houseMembers',
     'clickableMealSlot',
     'moodSelector',

@@ -1,0 +1,378 @@
+import './helpers/quasar'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import type { AlertItem, SlotAlertSummary, StripItem } from 'src/types/home.types'
+import type { HomeMockScenario, HomeSlotsResponse, MealSlot } from 'src/types/meal-slot'
+import { buildMockAlerts, buildMockSlots, MOCK_SLOT_IDS } from 'src/mocks/home-slots.mock'
+import MealSlotHero from 'src/components/home/MealSlotHero.vue'
+import MealSlotCarousel from 'src/components/home/MealSlotCarousel.vue'
+import HomeAlertsCompact from 'src/components/home/HomeAlertsCompact.vue'
+
+const NOW = new Date('2026-11-09T13:00:00-05:00')
+const at = (min: number): string => new Date(NOW.getTime() + min * 60_000).toISOString()
+
+beforeAll(() => {
+  // jsdom no implementa scroll en elementos
+  Element.prototype.scrollTo = vi.fn()
+  Element.prototype.scrollBy = vi.fn()
+})
+
+function baseSlot(extra: Partial<MealSlot> = {}): MealSlot {
+  return {
+    id: 'slot-lunch',
+    kind: 'base',
+    baseType: 'lunch',
+    label: 'Comida',
+    targetTime: at(60),
+    status: 'planned',
+    members: [],
+    ...extra,
+  }
+}
+
+function summary(severity: SlotAlertSummary['maxSeverity'], title = 'Aviso'): SlotAlertSummary {
+  return {
+    count: 2,
+    maxSeverity: severity,
+    top: { id: 'a', type: 'warning', title, subtitle: '', severity },
+  }
+}
+
+describe('MealSlotHero', () => {
+  const hero = (
+    slot: MealSlot,
+    displayState: string,
+    alertSummary: SlotAlertSummary | null = null,
+  ) =>
+    mount(MealSlotHero, {
+      props: {
+        mealSlot: slot,
+        displayState: displayState as never,
+        alertSummary,
+        now: NOW,
+      },
+    })
+
+  it('sin planear con sugerencia: fuente, nombre, tiempo, CTA y "Ver otras opciones"', () => {
+    const wrapper = hero(
+      baseSlot({
+        status: 'unplanned',
+        suggestion: {
+          recipeId: 'r',
+          name: 'Sopa de fideo',
+          estimatedTime: 25,
+          source: 'favorite',
+          readyToCook: true,
+        },
+      }),
+      'unplanned',
+    )
+    const text = wrapper.text()
+    expect(text).toContain('Tus favoritas')
+    expect(text).toContain('Sopa de fideo')
+    expect(text).toContain('25 min')
+    expect(text).toContain('Usar esta sugerencia')
+    expect(text).toContain('Ver otras opciones')
+  })
+
+  it('sin planear y sin sugerencia: "Elegir comida"', () => {
+    const wrapper = hero(baseSlot({ status: 'unplanned', suggestion: null }), 'unplanned')
+    expect(wrapper.text()).toContain('Elegir comida')
+    expect(wrapper.text()).not.toContain('Ver otras opciones')
+  })
+
+  it('planeada: hora para empezar, hora de listo y "Empezar preparación"', () => {
+    const slot = baseSlot({ startBy: at(10), estimatedEndAt: at(55) })
+    const text = hero(slot, 'planned').text()
+    expect(text).toMatch(/Empieza antes de \d{1,2}:\d{2} [ap]m/)
+    expect(text).toMatch(/Listo ~\d{1,2}:\d{2} [ap]m/)
+    expect(text).toContain('Empezar preparación')
+  })
+
+  it('hay que empezar: aviso en warning', () => {
+    const wrapper = hero(baseSlot({ startBy: at(-10) }), 'delayed_start')
+    expect(wrapper.get('.meal-hero__meta--warning').text()).toMatch(/Debías empezar a las/)
+    expect(wrapper.text()).toContain('Hay que empezar')
+  })
+
+  it('va tarde: progreso, minutos de retraso y "Continuar"', () => {
+    const slot = baseSlot({ status: 'in_progress', progress: 80, estimatedEndAt: at(-15) })
+    const text = hero(slot, 'delayed_end').text()
+    expect(text).toContain('80%')
+    expect(text).toContain('Va 15 min tarde')
+    expect(text).toContain('Continuar')
+  })
+
+  it('el título combina label y hora, y nunca hardcodea nombres', () => {
+    const slot = baseSlot({ kind: 'custom', label: 'Lonche de media tarde' })
+    delete slot.baseType
+    expect(hero(slot, 'planned').get('.meal-hero__title').text()).toMatch(
+      /^Lonche de media tarde · \d{1,2}:\d{2} [ap]m$/,
+    )
+  })
+
+  it('aviso critical: muestra su texto y borde danger', () => {
+    const wrapper = hero(baseSlot(), 'planned', summary('critical', 'El pollo sigue congelado'))
+    expect(wrapper.get('.meal-hero__critical').text()).toContain('El pollo sigue congelado')
+    expect(wrapper.classes()).toContain('meal-hero--critical')
+  })
+
+  it('aviso warning: borde warning, sin caja de texto', () => {
+    const wrapper = hero(baseSlot(), 'planned', summary('warning'))
+    expect(wrapper.classes()).toContain('meal-hero--warning')
+    expect(wrapper.find('.meal-hero__critical').exists()).toBe(false)
+  })
+
+  it('aviso info: el borde no cambia', () => {
+    const wrapper = hero(baseSlot(), 'planned', summary('info'))
+    expect(wrapper.classes()).not.toContain('meal-hero--info')
+    expect(wrapper.find('.slot-alert-badge').exists()).toBe(true)
+  })
+
+  it('sin interactive la tarjeta no tiene botón para abrir la comida', () => {
+    expect(hero(baseSlot(), 'planned').find('.meal-hero__title--link').exists()).toBe(false)
+  })
+
+  it('con interactive el título abre la comida', async () => {
+    const wrapper = mount(MealSlotHero, {
+      props: {
+        mealSlot: baseSlot(),
+        displayState: 'planned',
+        alertSummary: null,
+        now: NOW,
+        interactive: true,
+      },
+    })
+    await wrapper.get('.meal-hero__title--link').trigger('click')
+    expect(wrapper.emitted('open')).toHaveLength(1)
+  })
+
+  it('el CTA emite su acción', async () => {
+    const wrapper = hero(baseSlot({ status: 'in_progress' }), 'in_progress')
+    await wrapper.get('.meal-hero__cta').trigger('click')
+    expect(wrapper.emitted('action')?.[0]).toEqual(['continue'])
+  })
+})
+
+describe('MealSlotCarousel', () => {
+  const slides = [
+    baseSlot({ id: 'a', label: 'Comida' }),
+    baseSlot({ id: 'b', label: 'Lonche de media tarde' }),
+    baseSlot({ id: 'c', label: 'Cena' }),
+  ]
+
+  it('con una sola tarjeta no hay puntos ni flechas', () => {
+    const wrapper = mount(MealSlotCarousel, {
+      props: { slides: slides.slice(0, 1), summaries: {}, now: NOW },
+    })
+    expect(wrapper.classes()).toContain('meal-carousel--single')
+    expect(wrapper.find('.meal-carousel__controls').exists()).toBe(false)
+  })
+
+  it('un punto por tarjeta con aria-label, y el de una comida con avisos toma su color', () => {
+    const wrapper = mount(MealSlotCarousel, {
+      props: { slides, summaries: { b: summary('warning'), c: summary('critical') }, now: NOW },
+    })
+    const dots = wrapper.findAll('.meal-carousel__dot')
+    expect(dots.map((d) => d.attributes('aria-label'))).toEqual([
+      'Ir a Comida',
+      'Ir a Lonche de media tarde',
+      'Ir a Cena',
+    ])
+    expect(dots[0]?.classes()).toContain('meal-carousel__dot--active')
+    expect(dots[1]?.classes()).toContain('meal-carousel__dot--warning')
+    expect(dots[2]?.classes()).toContain('meal-carousel__dot--critical')
+  })
+
+  it('es una región accesible y responde a las flechas del teclado', async () => {
+    const wrapper = mount(MealSlotCarousel, { props: { slides, summaries: {}, now: NOW } })
+    expect(wrapper.attributes('aria-roledescription')).toBe('carousel')
+    expect(wrapper.attributes('aria-label')).toBe('Comidas de hoy')
+    const track = wrapper.get('.meal-carousel__track')
+    await track.trigger('keydown', { key: 'ArrowRight' })
+    expect(wrapper.findAll('.meal-carousel__dot')[1]?.classes()).toContain(
+      'meal-carousel__dot--active',
+    )
+    expect(Element.prototype.scrollTo).toHaveBeenCalled()
+  })
+
+  it('solo el CTA de la tarjeta activa queda en el orden de tabulación', () => {
+    const wrapper = mount(MealSlotCarousel, { props: { slides, summaries: {}, now: NOW } })
+    const tabindexes = wrapper.findAll('.meal-hero__cta').map((b) => b.attributes('tabindex'))
+    expect(tabindexes).toEqual(['0', '-1', '-1'])
+  })
+})
+
+describe('HomeAlertsCompact', () => {
+  const item = (id: string, extra: Partial<StripItem> = {}): StripItem => ({
+    id,
+    kind: 'alert',
+    text: `Aviso ${id}`,
+    severity: 'warning',
+    ...extra,
+  })
+
+  it('sin items no se renderiza', () => {
+    expect(
+      mount(HomeAlertsCompact, { props: { items: [] } })
+        .find('section')
+        .exists(),
+    ).toBe(false)
+  })
+
+  it('muestra máximo 2 líneas y "Ver todos (n)"', async () => {
+    const wrapper = mount(HomeAlertsCompact, {
+      props: { items: [item('1'), item('2'), item('3')] },
+    })
+    const rows = wrapper.findAll('.home-alerts__item')
+    expect(rows).toHaveLength(3)
+    expect(rows[2]?.text()).toContain('Ver todos (3)')
+    await rows[2]?.trigger('click')
+    expect(wrapper.emitted('see-all')).toHaveLength(1)
+  })
+
+  it('con 2 o menos no muestra "Ver todos"', () => {
+    const wrapper = mount(HomeAlertsCompact, { props: { items: [item('1'), item('2')] } })
+    expect(wrapper.text()).not.toContain('Ver todos')
+  })
+
+  it('tocar una línea emite el item', async () => {
+    const first = item('1', { kind: 'stale', slotId: 's' })
+    const wrapper = mount(HomeAlertsCompact, { props: { items: [first] } })
+    await wrapper.get('.home-alerts__item').trigger('click')
+    expect(wrapper.emitted('select')?.[0]).toEqual([first])
+  })
+})
+
+// --- HomeSlotsSection: con las queries simuladas ---------------------------
+
+const slotsState = {
+  data: ref<HomeSlotsResponse | undefined>(undefined),
+  isLoading: ref(false),
+  isError: ref(false),
+  refetch: vi.fn(),
+}
+const alertsState = {
+  data: ref<AlertItem[] | undefined>(undefined),
+  isLoading: ref(false),
+  isError: ref(false),
+  refetch: vi.fn(),
+}
+
+vi.mock('src/composables/useHomeData', () => ({
+  useHomeSlots: () => slotsState,
+  useHomeAlerts: () => alertsState,
+}))
+vi.mock('src/composables/useNow', () => ({ useNow: () => ref(NOW) }))
+
+const { default: HomeSlotsSection } = await import('src/components/home/HomeSlotsSection.vue')
+
+function mountSection() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: { template: '<div />' } },
+      { path: '/week', name: 'week', component: { template: '<div />' } },
+      { path: '/meals/:slotId', name: 'meal-detail', component: { template: '<div />' } },
+      { path: '/alerts', name: 'alerts-list', component: { template: '<div />' } },
+    ],
+  })
+  return { router, wrapper: mount(HomeSlotsSection, { global: { plugins: [router] } }) }
+}
+
+function loadScenario(scenario: HomeMockScenario): void {
+  const response = buildMockSlots(scenario, NOW)
+  slotsState.data.value = response
+  alertsState.data.value = buildMockAlerts(scenario, response.slots, NOW)
+}
+
+describe('HomeSlotsSection', () => {
+  beforeEach(() => {
+    slotsState.isLoading.value = false
+    slotsState.isError.value = false
+    alertsState.isError.value = false
+  })
+
+  it('un aviso critical de la comida actual vive en su tarjeta y no en Avisos', () => {
+    loadScenario('critical_alert')
+    const { wrapper } = mountSection()
+    expect(wrapper.get('.meal-hero__critical').text()).toContain('sigue congelado')
+    const strip = wrapper.get('.home-alerts').text()
+    expect(strip).not.toContain('sigue congelado')
+    expect(strip).toContain('La jícama lleva 14 días')
+  })
+
+  it('ningún aviso aparece a la vez en una tarjeta y en Avisos', () => {
+    loadScenario('next_meal_alert')
+    const { wrapper } = mountSection()
+    expect(wrapper.get('.meal-hero--warning').text()).toContain('Lonche de media tarde')
+    expect(wrapper.get('.home-alerts').text()).not.toContain('Faltan tostadas')
+  })
+
+  it('un slot stale aparece como "{label} sin registrar" en Avisos y no en el carrusel', () => {
+    loadScenario('stale')
+    const { wrapper } = mountSection()
+    const titles = wrapper.findAll('.meal-hero__title').map((t) => t.text())
+    expect(titles.some((t) => t.startsWith('Desayuno'))).toBe(false)
+    // jícama (warning) + 2 stale + 2 info = 5 items → 2 visibles + "Ver todos (5)"
+    expect(wrapper.get('.home-alerts').text()).toContain('Ver todos (5)')
+  })
+
+  it('con avisos en error las comidas siguen sin avisos', () => {
+    loadScenario('critical_alert')
+    alertsState.isError.value = true
+    const { wrapper } = mountSection()
+    expect(wrapper.find('.meal-carousel').exists()).toBe(true)
+    expect(wrapper.find('.slot-alert-badge').exists()).toBe(false)
+    expect(wrapper.find('.home-alerts').exists()).toBe(false)
+  })
+
+  it('sin comida accionable muestra "Ya terminaste por hoy"', () => {
+    loadScenario('all_done')
+    const { wrapper } = mountSection()
+    expect(wrapper.find('.meal-carousel').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Ya terminaste por hoy')
+    expect(wrapper.text()).toContain('Planear mañana')
+  })
+
+  it('sin slots muestra el vacío', () => {
+    slotsState.data.value = { date: '2026-11-09', slots: [] }
+    alertsState.data.value = []
+    expect(mountSection().wrapper.text()).toContain('Aún no tienes comidas configuradas')
+  })
+
+  it('cargando muestra skeleton y oculta Avisos', () => {
+    loadScenario('in_progress')
+    slotsState.isLoading.value = true
+    const { wrapper } = mountSection()
+    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(true)
+    expect(wrapper.find('.home-alerts').exists()).toBe(false)
+  })
+
+  it('error muestra SectionError con reintento', async () => {
+    slotsState.isError.value = true
+    const { wrapper } = mountSection()
+    expect(wrapper.text()).toContain('No pudimos cargar las comidas de hoy')
+    await wrapper.get('button').trigger('click')
+    expect(slotsState.refetch).toHaveBeenCalled()
+  })
+
+  it('el badge navega a meal-detail con ?focus=alerts', async () => {
+    loadScenario('critical_alert')
+    const { wrapper, router } = mountSection()
+    await wrapper.get('.slot-alert-badge').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(`/meals/${MOCK_SLOT_IDS.lunch}?focus=alerts`)
+  })
+
+  it('el CTA emite su acción y navega al placeholder', async () => {
+    loadScenario('in_progress')
+    const { wrapper, router } = mountSection()
+    await wrapper.get('.meal-hero__cta').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('action')?.[0]?.[1]).toBe('continue')
+    expect(router.currentRoute.value.name).toBe('meal-detail')
+  })
+})

@@ -3,6 +3,7 @@ import {
   fetchHomeAlerts,
   fetchHomeGreeting,
   fetchHomeMeals,
+  fetchHomeSlots,
   fetchHouseMembers,
 } from 'src/services/home.service'
 import { isEnabled, useFeatureFlags } from 'src/composables/useFeatureFlags'
@@ -35,6 +36,17 @@ export function useHomeMeals() {
     queryFn: fetchHomeMeals,
     staleTime: STALE_TIME,
     enabled: isEnabled(useFeatureFlags().home.mealSlots),
+  })
+}
+
+// Reemplaza a useHomeMeals() cuando home.slotsV2 esté prendido. Los slots no
+// traen avisos: esos siguen viniendo de useHomeAlerts() (misma caché).
+export function useHomeSlots() {
+  return useQuery({
+    queryKey: ['home', 'slots'],
+    queryFn: fetchHomeSlots,
+    staleTime: STALE_TIME,
+    enabled: isEnabled(useFeatureFlags().home.slotsV2),
   })
 }
 

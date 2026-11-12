@@ -1,3 +1,5 @@
+import type { AlertSeverity } from 'src/types/meal-slot'
+
 export type MealStatus = 'empty' | 'planned' | 'rescue'
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'dessert'
 export type AlertType = 'warning' | 'info'
@@ -29,6 +31,29 @@ export interface AlertItem {
   title: string
   subtitle: string
   progress?: number // 0–100, solo para info (descongelado)
+  // Aditivos para el Home con slotsV2; la UI vieja los ignora
+  slotId?: string | null // slot al que pertenece; null o ausente si es general
+  severity?: AlertSeverity // si no viene, se deriva de type (src/utils/alerts.ts)
+  dueAt?: string // ISO 8601 con offset; hora límite para atenderlo
+}
+
+// Resumen de los avisos de una comida, para su tarjeta del carrusel
+export interface SlotAlertSummary {
+  count: number
+  maxSeverity: AlertSeverity
+  top: AlertItem
+}
+
+// Línea del bloque Avisos: un aviso general o una comida sin registrar
+export type StripItemKind = 'alert' | 'stale'
+
+export interface StripItem {
+  id: string
+  kind: StripItemKind
+  text: string
+  severity: AlertSeverity
+  slotId?: string
+  dueAt?: string
 }
 
 export interface HouseMember {

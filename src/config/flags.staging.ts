@@ -18,6 +18,7 @@ export const stagingFlags: EnvFlags = {
     welcomeMessage: true, // ✅ aprobado
     alerts: false, // 🚧 en desarrollo
     mealSlots: true, // ✅ aprobado
+    slotsV2: false, // 🚧 en desarrollo
     houseMembers: false, // 🚧 en desarrollo
     clickableMealSlot: false, // 🚧 en desarrollo
     moodSelector: false, // 🚧 en desarrollo
