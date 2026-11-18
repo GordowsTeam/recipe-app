@@ -79,8 +79,8 @@ import SectionError from 'src/components/common/SectionError.vue'
 import MealSlotCarousel from 'src/components/home/MealSlotCarousel.vue'
 import HomeAlertsCompact from 'src/components/home/HomeAlertsCompact.vue'
 
-// Comidas de hoy (carrusel) + bloque Avisos. Reemplaza las secciones viejas de
-// comidas y avisos cuando home.slotsV2 está prendido. Un aviso vive en un solo
+// Comidas de hoy (carrusel) + bloque Avisos. Se muestra con home.mealSlots
+// prendido y reemplaza a la sección de avisos sin carrusel. Un aviso vive en un solo
 // lugar: en la tarjeta de su comida si está en el carrusel, si no en Avisos.
 const emit = defineEmits<{ action: [slot: MealSlot, action: SlotAction] }>()
 

@@ -1,4 +1,4 @@
-// Reglas del Home con slotsV2 (ver src/utils/meal-slots.ts y src/utils/alerts.ts)
+// Reglas del carrusel de comidas del Home (home.mealSlots) (ver src/utils/meal-slots.ts y src/utils/alerts.ts)
 
 export const STALE_GRACE_MIN = 90 // minutos tras targetTime antes de "sin registrar"
 export const CAROUSEL_MAX_SLIDES = 4

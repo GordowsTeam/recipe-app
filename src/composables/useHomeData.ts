@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/vue-query'
 import {
   fetchHomeAlerts,
   fetchHomeGreeting,
-  fetchHomeMeals,
   fetchHomeSlots,
   fetchHouseMembers,
 } from 'src/services/home.service'
@@ -30,23 +29,14 @@ export function useHomeAlerts() {
   })
 }
 
-export function useHomeMeals() {
-  return useQuery({
-    queryKey: ['home', 'meals'],
-    queryFn: fetchHomeMeals,
-    staleTime: STALE_TIME,
-    enabled: isEnabled(useFeatureFlags().home.mealSlots),
-  })
-}
-
-// Reemplaza a useHomeMeals() cuando home.slotsV2 esté prendido. Los slots no
-// traen avisos: esos siguen viniendo de useHomeAlerts() (misma caché).
+// Comidas de hoy (carrusel), flag home.mealSlots. Los slots no traen avisos:
+// esos siguen viniendo de useHomeAlerts() (misma caché).
 export function useHomeSlots() {
   return useQuery({
     queryKey: ['home', 'slots'],
     queryFn: fetchHomeSlots,
     staleTime: STALE_TIME,
-    enabled: isEnabled(useFeatureFlags().home.slotsV2),
+    enabled: isEnabled(useFeatureFlags().home.mealSlots),
   })
 }
 

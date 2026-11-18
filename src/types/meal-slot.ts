@@ -1,6 +1,4 @@
-// Contrato de GET /api/home/slots (flag home.slotsV2).
-// Convive con el MealSlot viejo de home.types.ts (GET /api/home/meals) hasta
-// que slotsV2 llegue a producción y se retire el flujo viejo.
+// Contrato de GET /api/home/slots (flag home.mealSlots).
 
 export type MealSlotKind = 'base' | 'custom'
 export type BaseMealType = 'breakfast' | 'lunch' | 'dinner'

@@ -13,7 +13,7 @@
       :title="memberText(member)"
       aria-hidden="true"
     >
-      <!-- Con nombres: chip como en MealSlotCard -->
+      <!-- Con nombres: un chip por persona -->
       <q-chip v-if="showNames" dense :ripple="false" class="avatar-stack__chip">
         <q-avatar size="22px" class="avatar-stack__avatar">{{ member.initial }}</q-avatar>
         <span class="avatar-stack__name">{{ member.name }}</span>

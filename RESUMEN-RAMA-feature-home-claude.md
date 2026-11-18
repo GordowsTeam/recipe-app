@@ -60,12 +60,13 @@ Ahora:
 |---|---|---|---|
 | Saludo | `home.welcomeMessage` | `GET /api/home/greeting` | `useHomeGreeting()` |
 | Avisos | `home.alerts` | `GET /api/home/alerts` | `useHomeAlerts()` |
-| Hoy (comidas) | `home.mealSlots` | `GET /api/home/meals` | `useHomeMeals()` |
+| Hoy (comidas, carrusel) | `home.mealSlots` | `GET /api/home/slots` | `useHomeSlots()` |
 | Casa | `home.houseMembers` | `GET /api/home/house-members` | `useHouseMembers()` |
 
 - `services/home.service.ts`: `HOME_ENDPOINTS` + una función `fetch` por sección. Si el servidor responde algo que no es JSON (el dev server devuelve `index.html` cuando el endpoint no existe) se trata como error.
 - `composables/useHomeData.ts`: una query de TanStack por sección; si el flag está apagado, **no se hace la petición** (`enabled: false`).
 - `pages/HomePage.vue`: cada sección tiene sus propios estados — **cargando** (skeleton), **error** (`SectionError` con Reintentar), **vacío**, **éxito**. El banner de **sin conexión** se mantiene a nivel página. Una falla ya no tumba al resto (regla 6 de los 5 estados).
+- Con `home.mealSlots` prendido, `HomeSlotsSection` muestra el carrusel de comidas con su propio bloque de avisos (usa también `GET /api/home/alerts`) y la sección de Avisos independiente no se muestra. Con el flag apagado no se renderiza ni se pide nada de comidas.
 - `components/common/SectionError.vue` (nuevo): error de una sola sección con botón Reintentar.
 - `types/home.types.ts`: `HomeData` pasa a `HomeGreeting` (solo usuario y fecha).
 
@@ -97,7 +98,7 @@ Estado actual de los flags:
 | Feature | test | staging | prod |
 |---|---|---|---|
 | `home.welcomeMessage` | on · Mock | on | on |
-| `home.mealSlots` | on · Mock | on | on |
+| `home.mealSlots` | on · Mock | off | off |
 | `home.alerts` | on · Mock | off | off |
 | `home.houseMembers` | on · Mock | off | off |
 | `home.clickableMealSlot` | on · Mock | off | off |
@@ -110,7 +111,7 @@ Estado actual de los flags:
 | `calendar`, `shopping` | off | off | off |
 | Todas las páginas | on | on | on |
 
-> ⚠️ Staging y producción tienen `welcomeMessage` y `mealSlots` encendidos, pero esos endpoints **todavía no existen en el back**. Si hoy se desplegara, esas secciones mostrarían su estado de error. Hay que apagarlos o tener el back antes de desplegar.
+> ⚠️ Staging y producción tienen `welcomeMessage` encendido, pero `GET /api/home/greeting` **todavía no existe en el back**. Si hoy se desplegara, esa sección mostraría su estado de error. `mealSlots` está apagado en ambos hasta que exista `GET /api/home/slots`.
 
 ---
 
@@ -217,7 +218,7 @@ El código de mocks nunca corre en staging/producción, así que convivir con é
 `clickableMealSlot`, `moodSelector`, `ingredientConflict`, `preCookChecklist`, `nightReminder`, `inventory.*`, `recipes.*`, `calendar`, `shopping` existen en configuración pero ningún componente los consulta todavía. Prenderlos no cambia nada hasta implementarlos.
 
 ### 7.5 Staging/producción con secciones sin back
-Ver nota en §3: `welcomeMessage` y `mealSlots` encendidos sin endpoint real.
+Ver nota en §3: `welcomeMessage` encendido sin endpoint real. `mealSlots` se prende cuando exista `GET /api/home/slots`.
 
 ### 7.6 Menores
 - `featureRegistry.ts` no se usa; o se elimina o se usa para validar los archivos de flags.

@@ -1,6 +1,6 @@
 import { http, HttpResponse, passthrough, type JsonBodyType } from 'msw'
 import type { TestFlag } from 'src/types/feature-flags'
-import type { AlertItem, HomeGreeting, HouseMember, MealSlot } from 'src/types/home.types'
+import type { AlertItem, HomeGreeting, HouseMember } from 'src/types/home.types'
 import type { HomeMockScenario } from 'src/types/meal-slot'
 import { isEnabled, useFeatureFlags, useMock } from 'src/composables/useFeatureFlags'
 import { HOME_ENDPOINTS } from 'src/services/home.service'
@@ -34,30 +34,6 @@ export const mockHomeAlerts: AlertItem[] = [
   },
 ]
 
-export const mockHomeMeals: MealSlot[] = [
-  { id: 'breakfast', type: 'breakfast', status: 'empty' },
-  {
-    id: 'lunch',
-    type: 'lunch',
-    status: 'planned',
-    recipe: {
-      name: 'Enchiladas poblanas',
-      readyAt: '2:00 pm',
-      readyLabel: 'Lista a las 2pm',
-    },
-    members: [
-      { initial: 'C', name: 'Cass', steps: 2, color: 'info' },
-      { initial: 'A', name: 'Adrián', steps: 1, color: 'warning' },
-    ],
-  },
-  {
-    id: 'dinner',
-    type: 'dinner',
-    status: 'rescue',
-    rescueMessage: 'La jícama podría usarse hoy',
-  },
-]
-
 export const mockHouseMembers: HouseMember[] = [
   {
     id: '1',
@@ -85,7 +61,7 @@ export const mockHouseMembers: HouseMember[] = [
 // Con useMock: false la petición sigue a la red (API real) — si el endpoint
 // todavía no existe, la sección muestra su estado de error.
 // `data` puede ser una función para los mocks que dependen de la hora de la petición.
-type HomeFlagKey = 'welcomeMessage' | 'alerts' | 'mealSlots' | 'slotsV2' | 'houseMembers'
+type HomeFlagKey = 'welcomeMessage' | 'alerts' | 'mealSlots' | 'houseMembers'
 
 function mockOrPassthrough<T extends JsonBodyType>(flagKey: HomeFlagKey, data: T | (() => T)) {
   return () => {
@@ -99,10 +75,10 @@ function mockScenario(): HomeMockScenario {
   return DEFAULT_HOME_MOCK_SCENARIO
 }
 
-// Con slotsV2 los avisos se ligan a los slots del mismo escenario; sin él,
-// el mock de siempre (la UI vieja no cambia).
+// Con mealSlots los avisos se ligan a los slots del mismo escenario; sin él,
+// el mock de siempre (sección de avisos sin carrusel).
 function mockAlerts(): AlertItem[] {
-  if (!isEnabled(useFeatureFlags().home.slotsV2)) return mockHomeAlerts
+  if (!isEnabled(useFeatureFlags().home.mealSlots)) return mockHomeAlerts
   const scenario = mockScenario()
   return buildMockAlerts(scenario, buildMockSlots(scenario).slots)
 }
@@ -110,10 +86,9 @@ function mockAlerts(): AlertItem[] {
 export const homeHandlers = [
   http.get(HOME_ENDPOINTS.greeting, mockOrPassthrough('welcomeMessage', mockHomeGreeting)),
   http.get(HOME_ENDPOINTS.alerts, mockOrPassthrough('alerts', mockAlerts)),
-  http.get(HOME_ENDPOINTS.meals, mockOrPassthrough('mealSlots', mockHomeMeals)),
   http.get(
     HOME_ENDPOINTS.slots,
-    mockOrPassthrough('slotsV2', () => buildMockSlots(mockScenario())),
+    mockOrPassthrough('mealSlots', () => buildMockSlots(mockScenario())),
   ),
   http.get(HOME_ENDPOINTS.houseMembers, mockOrPassthrough('houseMembers', mockHouseMembers)),
 ]

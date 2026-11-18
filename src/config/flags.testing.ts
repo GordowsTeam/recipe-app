@@ -23,8 +23,7 @@ export const testFlags: TestFlags = {
   home: {
     welcomeMessage: { enabled: true, useMock: true }, // GET /api/home/greeting
     alerts: { enabled: true, useMock: true }, // GET /api/home/alerts
-    mealSlots: { enabled: true, useMock: true }, // GET /api/home/meals
-    slotsV2: { enabled: true, useMock: true }, // GET /api/home/slots · carrusel de comidas
+    mealSlots: { enabled: true, useMock: true }, // GET /api/home/slots · carrusel de comidas
     houseMembers: { enabled: true, useMock: true }, // GET /api/home/house-members
     clickableMealSlot: { enabled: true, useMock: true }, // en desarrollo
     moodSelector: { enabled: true, useMock: true }, // en desarrollo

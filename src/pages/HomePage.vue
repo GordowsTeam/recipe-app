@@ -1,5 +1,5 @@
 <template>
-  <q-page class="q-pa-md" :class="{ 'home-page--v2': showSlotsV2 }">
+  <q-page class="q-pa-md" :class="{ 'home-page--slots': showMealSlots }">
     <!-- SIN CONEXIÓN -->
     <q-banner v-if="!isOnline" class="bg-warning text-white q-mb-md" dense rounded>
       <template #avatar>
@@ -58,40 +58,9 @@
       <!-- VACÍO: sin avisos no se muestra nada que distraiga -->
     </template>
 
-    <!-- HOY · GET /api/home/meals -->
-    <template v-if="showMeals">
-      <div class="text-subtitle1 text-weight-medium q-mb-sm">Hoy</div>
-      <div v-if="meals.isLoading.value" class="row q-col-gutter-md q-mb-md">
-        <div v-for="n in 3" :key="n" class="col-12 col-sm-4">
-          <q-skeleton height="140px" />
-        </div>
-      </div>
-      <SectionError
-        v-else-if="meals.isError.value"
-        message="No pudimos cargar las comidas de hoy"
-        class="q-mb-md"
-        @retry="meals.refetch()"
-      />
-      <div v-else-if="meals.data.value?.length" class="row q-col-gutter-md q-mb-md">
-        <div v-for="meal in meals.data.value" :key="meal.id" class="col-12 col-sm-4">
-          <MealSlotCard
-            :type="meal.type"
-            :status="meal.status"
-            :recipe="meal.recipe"
-            :members="meal.members"
-            :rescue-message="meal.rescueMessage"
-            @add="onAddMeal"
-            @view-suggestions="onViewSuggestions"
-          />
-        </div>
-      </div>
-      <!-- VACÍO -->
-      <div v-else class="text-body2 text-grey-6 q-mb-md">Aún no has planeado nada para hoy.</div>
-    </template>
-
     <!-- COMIDAS (carrusel) + AVISOS · GET /api/home/slots + /api/home/alerts
-         Con slotsV2 reemplaza a las dos secciones de arriba. -->
-    <HomeSlotsSection v-if="showSlotsV2" class="q-mb-lg" />
+         Con mealSlots reemplaza a la sección de avisos de arriba. -->
+    <HomeSlotsSection v-if="showMealSlots" class="q-mb-lg" />
 
     <!-- CASA · GET /api/home/house-members -->
     <template v-if="showHouseMembers">
@@ -127,39 +96,30 @@
 
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, ref } from 'vue'
-import { Notify } from 'quasar'
 import AlertBanner from 'src/components/common/AlertBanner.vue'
-import MealSlotCard from 'src/components/common/MealSlotCard.vue'
-import type { MealType } from 'src/components/common/MealSlotCard.vue'
 import HouseMemberCard from 'src/components/common/HouseMemberCard.vue'
 import SectionError from 'src/components/common/SectionError.vue'
-import {
-  useHomeAlerts,
-  useHomeGreeting,
-  useHomeMeals,
-  useHouseMembers,
-} from 'src/composables/useHomeData'
+import { useHomeAlerts, useHomeGreeting, useHouseMembers } from 'src/composables/useHomeData'
 import { isEnabled, useFeatureFlags } from 'src/composables/useFeatureFlags'
 
 defineOptions({ name: 'HomePage' })
 
 // Carga diferida: su chunk (y el CSS de Tabler que importa) solo se descarga
-// si slotsV2 está prendido; con el flag apagado el Home no lo pide.
+// si mealSlots está prendido; con el flag apagado el Home no lo pide.
 const HomeSlotsSection = defineAsyncComponent(
   () => import('src/components/home/HomeSlotsSection.vue'),
 )
 
 const flags = useFeatureFlags()
 const showGreeting = isEnabled(flags.home.welcomeMessage)
-// slotsV2 reemplaza las secciones viejas de avisos y comidas (no se duplican)
-const showSlotsV2 = isEnabled(flags.home.slotsV2)
-const showAlerts = isEnabled(flags.home.alerts) && !showSlotsV2
-const showMeals = isEnabled(flags.home.mealSlots) && !showSlotsV2
+// El carrusel trae su propio bloque de avisos: con mealSlots prendido la
+// sección de avisos de arriba no se muestra (no se duplican)
+const showMealSlots = isEnabled(flags.home.mealSlots)
+const showAlerts = isEnabled(flags.home.alerts) && !showMealSlots
 const showHouseMembers = isEnabled(flags.home.houseMembers)
 
 const greeting = useHomeGreeting()
 const alerts = useHomeAlerts()
-const meals = useHomeMeals()
 const houseMembers = useHouseMembers()
 
 const isOnline = ref(navigator.onLine)
@@ -181,19 +141,11 @@ const greetingText = computed(() => {
   if (hour < 19) return 'Buenas tardes'
   return 'Buenas noches'
 })
-
-const onAddMeal = (type: MealType) => {
-  Notify.create({ type: 'info', message: `Planear ${type} — próximamente` })
-}
-
-const onViewSuggestions = (type: MealType) => {
-  Notify.create({ type: 'info', message: `Sugerencias para ${type} — próximamente` })
-}
 </script>
 
 <style scoped>
-/* slotsV2: contenido centrado con ancho máximo (caben hasta 3 tarjetas de 420 px) */
-.home-page--v2 > * {
+/* mealSlots: contenido centrado con ancho máximo (caben hasta 3 tarjetas de 420 px) */
+.home-page--slots > * {
   max-width: 1280px;
   margin-left: auto;
   margin-right: auto;

@@ -1,7 +1,7 @@
 import type { AlertItem, SlotAlertSummary, StripItem } from 'src/types/home.types'
 import type { AlertSeverity, MealSlot } from 'src/types/meal-slot'
 
-// Reglas puras de los avisos del Home con slotsV2. Un aviso vive en un solo
+// Reglas puras de los avisos del Home con el carrusel de comidas. Un aviso vive en un solo
 // lugar: en la tarjeta de su comida si está en el carrusel, si no en el bloque Avisos.
 
 const SEVERITY_RANK: Record<AlertSeverity, number> = { info: 0, warning: 1, critical: 2 }
