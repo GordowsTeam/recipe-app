@@ -59,7 +59,7 @@
           type="button"
           class="meal-carousel__dot"
           :class="dotClass(slot, index)"
-          :aria-label="`Ir a ${slot.label}`"
+          :aria-label="dotLabel(slot)"
           :aria-current="index === activeIndex"
           @click="goTo(index)"
         >
@@ -86,7 +86,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { SlotAlertSummary } from 'src/types/home.types'
-import type { MealSlot, SlotAction } from 'src/types/meal-slot'
+import type { AlertSeverity, MealSlot, SlotAction } from 'src/types/meal-slot'
 import { deriveSlotDisplayState } from 'src/utils/meal-slots'
 import MealSlotHero from 'src/components/home/MealSlotHero.vue'
 
@@ -162,6 +162,18 @@ function step(direction: 1 | -1): void {
   const slide = slideElements()[0]
   if (!track.value || !slide) return
   track.value.scrollBy({ left: direction * (slide.offsetWidth + 8), behavior: scrollBehavior() })
+}
+
+// El color del punto también se dice en texto
+const SEVERITY_SUFFIX: Record<AlertSeverity, string> = {
+  info: '',
+  warning: ', con avisos de atención',
+  critical: ', con avisos urgentes',
+}
+
+function dotLabel(slot: MealSlot): string {
+  const severity = props.summaries[slot.id]?.maxSeverity
+  return `Ir a ${slot.label}${severity ? SEVERITY_SUFFIX[severity] : ''}`
 }
 
 function dotClass(slot: MealSlot, index: number): Record<string, boolean> {
@@ -293,17 +305,19 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
   transition: width 0.2s ease;
 }
 
-.meal-carousel__dot--warning .meal-carousel__dot-mark {
-  background: var(--border-warning);
-}
-
-.meal-carousel__dot--critical .meal-carousel__dot-mark {
-  background: var(--border-danger);
-}
-
 .meal-carousel__dot--active .meal-carousel__dot-mark {
   width: 22px;
   background: var(--text-primary);
+}
+
+/* El punto hereda la gravedad máxima de su comida, también si está activo
+   (el activo se distingue por su ancho) */
+.meal-carousel__dot--warning .meal-carousel__dot-mark {
+  background: var(--numa-alert-warning);
+}
+
+.meal-carousel__dot--critical .meal-carousel__dot-mark {
+  background: var(--numa-alert-critical);
 }
 
 @media (prefers-reduced-motion: reduce) {

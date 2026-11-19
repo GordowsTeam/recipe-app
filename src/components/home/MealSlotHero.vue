@@ -75,8 +75,15 @@
         </template>
       </div>
 
-      <!-- Aviso crítico: su texto dentro de la tarjeta -->
-      <div v-if="alertSummary?.maxSeverity === 'critical'" class="meal-hero__critical">
+      <!-- Aviso crítico: el texto del aviso principal en una línea. role="status"
+           lo anuncia cuando aparece (p. ej. un warning que escala con la hora). -->
+      <div
+        v-if="alertSummary?.maxSeverity === 'critical'"
+        class="meal-hero__critical"
+        role="status"
+        aria-atomic="true"
+        :title="alertSummary.top.title"
+      >
         <i class="ti ti-alert-octagon meal-hero__critical-icon" aria-hidden="true" />
         <span class="meal-hero__critical-text">
           <span class="sr-only">Aviso crítico: </span>{{ alertSummary.top.title }}
@@ -191,12 +198,16 @@ const cta = computed<{ label: string; action: SlotAction }>(() => {
   border-radius: 12px;
 }
 
+/* Borde de 2 px con la gravedad máxima (la sombra interior suma 1 px sin mover
+   el layout). También se ve en la tarjeta asomada del carrusel. */
 .meal-hero--warning {
-  border-color: var(--border-warning);
+  border-color: var(--numa-alert-warning);
+  box-shadow: inset 0 0 0 1px var(--numa-alert-warning);
 }
 
 .meal-hero--critical {
-  border-color: var(--border-danger);
+  border-color: var(--numa-alert-critical);
+  box-shadow: inset 0 0 0 1px var(--numa-alert-critical);
 }
 
 .meal-hero__body {
@@ -323,28 +334,31 @@ const cta = computed<{ label: string; action: SlotAction }>(() => {
 
 .meal-hero__critical {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 6px;
+  min-width: 0;
   padding: 8px 10px;
-  border: 1px solid var(--border-danger);
+  border: 1px solid var(--numa-alert-critical);
   border-radius: 8px;
-  background: var(--bg-danger);
-  color: var(--text-danger);
+  background: var(--numa-alert-critical-bg);
+  color: var(--numa-alert-critical-text);
   font-size: 14px;
   font-weight: 500;
 }
 
 .meal-hero__critical-icon {
   flex: 0 0 auto;
-  margin-top: 2px;
+  font-size: 16px;
+  color: var(--numa-alert-critical);
 }
 
+/* Una sola línea; el texto completo queda en title y en el detalle */
 .meal-hero__critical-text {
-  display: -webkit-box;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .meal-hero__actions {

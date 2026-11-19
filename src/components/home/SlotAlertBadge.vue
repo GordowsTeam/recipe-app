@@ -11,7 +11,7 @@
     @click.stop="$emit('open')"
   >
     <span class="slot-alert-badge__pill">
-      <i class="ti ti-alert-triangle slot-alert-badge__icon" aria-hidden="true" />
+      <i class="ti slot-alert-badge__icon" :class="SEVERITY_ICON[maxSeverity]" aria-hidden="true" />
       {{ count }}
     </span>
   </q-btn>
@@ -30,6 +30,13 @@ interface SlotAlertBadgeProps {
 
 const props = defineProps<SlotAlertBadgeProps>()
 defineEmits<{ open: [] }>()
+
+// El color nunca va solo: cada gravedad tiene su ícono
+const SEVERITY_ICON: Record<AlertSeverity, string> = {
+  info: 'ti-info-circle',
+  warning: 'ti-alert-triangle',
+  critical: 'ti-alert-octagon',
+}
 
 const SEVERITY_LABEL: Record<AlertSeverity, string> = {
   info: 'informativa',
@@ -66,21 +73,26 @@ const ariaLabel = computed(
   font-size: 14px;
 }
 
+/* info: color normal de la app, sin color de alerta */
 .slot-alert-badge--info .slot-alert-badge__pill {
-  color: var(--text-accent);
-  background: var(--bg-accent);
-  border-color: var(--border-accent);
+  color: var(--text-neutral);
+  background: var(--bg-neutral);
+  border-color: var(--border-neutral);
 }
 
 .slot-alert-badge--warning .slot-alert-badge__pill {
-  color: var(--text-warning);
-  background: var(--bg-warning);
-  border-color: var(--border-warning);
+  color: var(--numa-alert-warning-text);
+  background: var(--numa-alert-warning-bg);
+  border-color: var(--numa-alert-warning);
+}
+
+.slot-alert-badge--warning .slot-alert-badge__icon {
+  color: var(--numa-alert-warning);
 }
 
 .slot-alert-badge--critical .slot-alert-badge__pill {
-  color: var(--text-danger);
-  background: var(--bg-danger);
-  border-color: var(--border-danger);
+  color: var(--numa-alert-critical-text);
+  background: var(--numa-alert-critical-bg);
+  border-color: var(--numa-alert-critical);
 }
 </style>

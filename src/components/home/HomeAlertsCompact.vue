@@ -90,11 +90,11 @@ const visible = computed(() => props.items.slice(0, ALERTS_STRIP_MAX_ITEMS))
 }
 
 .home-alerts__icon--warning {
-  color: var(--border-warning);
+  color: var(--numa-alert-warning);
 }
 
 .home-alerts__icon--critical {
-  color: var(--text-danger);
+  color: var(--numa-alert-critical);
 }
 
 .home-alerts__text {

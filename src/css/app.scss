@@ -27,6 +27,20 @@
   --bg-success: color-mix(in srgb, var(--q-positive) 14%, transparent);
   --text-success: color-mix(in srgb, var(--q-positive) 55%, black);
   --border-success: var(--q-positive);
+
+  // Gravedad de los avisos del Home (badge, borde de tarjeta, puntos, íconos).
+  // Solo dos niveles con color: warning (ámbar) y critical (rojo); info usa el
+  // color normal. El $warning de la marca (#F2C037) da 1.7:1 sobre blanco, por
+  // eso el ámbar tiene su propio valor. Contraste WCAG sobre la tarjeta (#fff):
+  //   warning        5.0:1 (ícono/borde)   warning-text / warning-bg  6.4:1
+  //   critical       6.4:1 (= $negative)   critical-text / critical-bg 7.4:1
+  //   warning / warning-bg 4.5:1          critical / critical-bg      5.6:1
+  --numa-alert-warning: #b45309;
+  --numa-alert-warning-bg: #fef3c7;
+  --numa-alert-warning-text: #92400e;
+  --numa-alert-critical: var(--q-negative);
+  --numa-alert-critical-bg: #fdecee;
+  --numa-alert-critical-text: #a00012;
 }
 
 .body--dark {
@@ -51,6 +65,15 @@
 
   --bg-success: color-mix(in srgb, var(--q-positive) 20%, transparent);
   --text-success: color-mix(in srgb, var(--q-positive) 60%, white);
+
+  // Sobre la tarjeta oscura ($dark #1d1d1d): warning 10.1:1, critical 6.1:1;
+  // texto sobre su fondo: 8.1:1 y 6.7:1; ícono sobre su fondo: 7.0:1 y 4.6:1
+  --numa-alert-warning: #fbbf24;
+  --numa-alert-warning-bg: color-mix(in srgb, #fbbf24 16%, transparent);
+  --numa-alert-warning-text: #fcd34d;
+  --numa-alert-critical: #ff6b78;
+  --numa-alert-critical-bg: color-mix(in srgb, #ff6b78 18%, transparent);
+  --numa-alert-critical-text: #ffa3ab;
 }
 
 // Texto solo para lectores de pantalla

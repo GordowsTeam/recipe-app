@@ -7,7 +7,12 @@ import {
   groupSlots,
   pickProtagonist,
 } from 'src/utils/meal-slots'
-import { buildMockSlots, HOME_MOCK_SCENARIOS, MOCK_SLOT_IDS } from 'src/mocks/home-slots.mock'
+import {
+  buildMockSlots,
+  HOME_MOCK_SCENARIOS,
+  MOCK_SLOT_IDS,
+  mockScenarioNow,
+} from 'src/mocks/home-slots.mock'
 
 const NOW = new Date('2026-11-09T13:00:00-05:00')
 const MIN = 60_000
@@ -180,10 +185,15 @@ describe('carouselSlots', () => {
 })
 
 describe('buildMockSlots', () => {
-  const ids = (scenario: Parameters<typeof buildMockSlots>[0]): string[] =>
-    carouselSlots(buildMockSlots(scenario, NOW).slots, NOW).map((s) => s.id)
-  const states = (scenario: Parameters<typeof buildMockSlots>[0]): string[] =>
-    buildMockSlots(scenario, NOW).slots.map((s) => deriveSlotDisplayState(s, NOW))
+  // Cada escenario se lee a su hora de referencia, en el día de NOW
+  type Scenario = Parameters<typeof buildMockSlots>[0]
+  const clock = (scenario: Scenario): Date => mockScenarioNow(scenario, NOW)
+  const ids = (scenario: Scenario): string[] =>
+    carouselSlots(buildMockSlots(scenario, clock(scenario)).slots, clock(scenario)).map((s) => s.id)
+  const states = (scenario: Scenario): string[] =>
+    buildMockSlots(scenario, clock(scenario)).slots.map((s) =>
+      deriveSlotDisplayState(s, clock(scenario)),
+    )
 
   it('cada escenario trae 3 slots base y el personalizado de nombre largo', () => {
     for (const scenario of HOME_MOCK_SCENARIOS) {
@@ -198,11 +208,26 @@ describe('buildMockSlots', () => {
       for (const s of buildMockSlots(scenario, NOW).slots) expect(persisted).toContain(s.status)
     }
   })
-  it('los estados de cada escenario son deterministas respecto a now', () => {
+  it('los estados de cada escenario son deterministas a su hora de referencia', () => {
     expect(ids('in_progress')[0]).toBe(MOCK_SLOT_IDS.lunch)
+    for (const scenario of [
+      'critical_alert',
+      'next_meal_alert',
+      'warning_escalates',
+      'mixed',
+    ] as const) {
+      expect(states(scenario)).toEqual(['done', 'in_progress', 'planned', 'unplanned'])
+    }
     expect(states('delayed')).toEqual(['done', 'delayed_end', 'delayed_start', 'planned'])
     expect(states('stale')).toEqual(['stale', 'stale', 'planned', 'unplanned'])
     expect(ids('all_done')).toEqual([])
+  })
+  it('las horas son fijas: la comida es a las 2:00 pm sin importar now', () => {
+    const lunchAt = (now: Date) =>
+      new Date(buildMockSlots('in_progress', now).slots[1]?.targetTime ?? '')
+    for (const now of [new Date(2026, 10, 9, 7, 3), new Date(2026, 10, 9, 22, 41)]) {
+      expect([lunchAt(now).getHours(), lunchAt(now).getMinutes()]).toEqual([14, 0])
+    }
   })
   it('cubre las tres fuentes de sugerencia y el stack de 4 miembros', () => {
     const all = HOME_MOCK_SCENARIOS.flatMap((scenario) => buildMockSlots(scenario, NOW).slots)

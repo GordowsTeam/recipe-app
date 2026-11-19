@@ -71,3 +71,5 @@ export type HomeMockScenario =
   | 'all_done'
   | 'critical_alert'
   | 'next_meal_alert'
+  | 'warning_escalates'
+  | 'mixed'

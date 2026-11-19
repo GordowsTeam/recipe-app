@@ -5,7 +5,13 @@ import { ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { AlertItem, SlotAlertSummary, StripItem } from 'src/types/home.types'
 import type { HomeMockScenario, HomeSlotsResponse, MealSlot } from 'src/types/meal-slot'
-import { buildMockAlerts, buildMockSlots, MOCK_SLOT_IDS } from 'src/mocks/home-slots.mock'
+import {
+  buildMockAlerts,
+  buildMockSlots,
+  HOME_MOCK_SCENARIOS,
+  MOCK_SLOT_IDS,
+  mockScenarioNow,
+} from 'src/mocks/home-slots.mock'
 import MealSlotHero from 'src/components/home/MealSlotHero.vue'
 import MealSlotCarousel from 'src/components/home/MealSlotCarousel.vue'
 import HomeAlertsCompact from 'src/components/home/HomeAlertsCompact.vue'
@@ -13,9 +19,11 @@ import HomeAlertsCompact from 'src/components/home/HomeAlertsCompact.vue'
 const NOW = new Date('2026-11-09T13:00:00-05:00')
 const at = (min: number): string => new Date(NOW.getTime() + min * 60_000).toISOString()
 
+const scrollToMock = vi.fn()
+
 beforeAll(() => {
   // jsdom no implementa scroll en elementos
-  Element.prototype.scrollTo = vi.fn()
+  Element.prototype.scrollTo = scrollToMock
   Element.prototype.scrollBy = vi.fn()
 })
 
@@ -113,22 +121,34 @@ describe('MealSlotHero', () => {
     )
   })
 
-  it('aviso critical: muestra su texto y borde danger', () => {
-    const wrapper = hero(baseSlot(), 'planned', summary('critical', 'El pollo sigue congelado'))
-    expect(wrapper.get('.meal-hero__critical').text()).toContain('El pollo sigue congelado')
+  it('aviso critical: borde rojo, ícono y caja de una línea con role="status"', () => {
+    const wrapper = hero(baseSlot(), 'planned', summary('critical', 'Falta comprar crema'))
+    const box = wrapper.get('.meal-hero__critical')
+    expect(box.text()).toContain('Falta comprar crema')
+    expect(box.attributes('role')).toBe('status')
+    expect(box.find('.ti-alert-octagon').exists()).toBe(true)
     expect(wrapper.classes()).toContain('meal-hero--critical')
+    expect(wrapper.find('.slot-alert-badge .ti-alert-octagon').exists()).toBe(true)
   })
 
-  it('aviso warning: borde warning, sin caja de texto', () => {
+  it('aviso warning: borde ámbar y badge con ícono, sin caja de texto', () => {
     const wrapper = hero(baseSlot(), 'planned', summary('warning'))
     expect(wrapper.classes()).toContain('meal-hero--warning')
+    expect(wrapper.find('.slot-alert-badge--warning .ti-alert-triangle').exists()).toBe(true)
     expect(wrapper.find('.meal-hero__critical').exists()).toBe(false)
   })
 
-  it('aviso info: el borde no cambia', () => {
+  it('aviso info: color normal (sin borde de alerta), el badge sigue', () => {
     const wrapper = hero(baseSlot(), 'planned', summary('info'))
     expect(wrapper.classes()).not.toContain('meal-hero--info')
-    expect(wrapper.find('.slot-alert-badge').exists()).toBe(true)
+    expect(wrapper.classes()).not.toContain('meal-hero--warning')
+    expect(wrapper.classes()).not.toContain('meal-hero--critical')
+    expect(wrapper.find('.slot-alert-badge--info').exists()).toBe(true)
+  })
+
+  it('el badge dice el número y la gravedad en texto', () => {
+    const wrapper = hero(baseSlot(), 'planned', summary('critical'))
+    expect(wrapper.get('.slot-alert-badge').attributes('aria-label')).toBe('2 alertas, crítica')
   })
 
   it('sin interactive la tarjeta no tiene botón para abrir la comida', () => {
@@ -178,12 +198,30 @@ describe('MealSlotCarousel', () => {
     const dots = wrapper.findAll('.meal-carousel__dot')
     expect(dots.map((d) => d.attributes('aria-label'))).toEqual([
       'Ir a Comida',
-      'Ir a Lonche de media tarde',
-      'Ir a Cena',
+      'Ir a Lonche de media tarde, con avisos de atención',
+      'Ir a Cena, con avisos urgentes',
     ])
     expect(dots[0]?.classes()).toContain('meal-carousel__dot--active')
     expect(dots[1]?.classes()).toContain('meal-carousel__dot--warning')
     expect(dots[2]?.classes()).toContain('meal-carousel__dot--critical')
+  })
+
+  it('el punto activo conserva el color de su gravedad', () => {
+    const wrapper = mount(MealSlotCarousel, {
+      props: { slides, summaries: { a: summary('critical') }, now: NOW },
+    })
+    const first = wrapper.findAll('.meal-carousel__dot')[0]
+    expect(first?.classes()).toContain('meal-carousel__dot--active')
+    expect(first?.classes()).toContain('meal-carousel__dot--critical')
+  })
+
+  it('la tarjeta asomada (no activa) también muestra su borde de gravedad', () => {
+    const wrapper = mount(MealSlotCarousel, {
+      props: { slides, summaries: { b: summary('critical') }, now: NOW },
+    })
+    const heroes = wrapper.findAll('.meal-hero')
+    expect(heroes[1]?.classes()).toContain('meal-hero--critical')
+    expect(wrapper.findAll('.meal-hero__cta')[1]?.attributes('tabindex')).toBe('-1')
   })
 
   it('es una región accesible y responde a las flechas del teclado', async () => {
@@ -195,7 +233,7 @@ describe('MealSlotCarousel', () => {
     expect(wrapper.findAll('.meal-carousel__dot')[1]?.classes()).toContain(
       'meal-carousel__dot--active',
     )
-    expect(Element.prototype.scrollTo).toHaveBeenCalled()
+    expect(scrollToMock).toHaveBeenCalled()
   })
 
   it('solo el CTA de la tarjeta activa queda en el orden de tabulación', () => {
@@ -265,7 +303,8 @@ vi.mock('src/composables/useHomeData', () => ({
   useHomeSlots: () => slotsState,
   useHomeAlerts: () => alertsState,
 }))
-vi.mock('src/composables/useNow', () => ({ useNow: () => ref(NOW) }))
+const nowState = ref(NOW)
+vi.mock('src/composables/useNow', () => ({ useNow: () => nowState }))
 
 const { default: HomeSlotsSection } = await import('src/components/home/HomeSlotsSection.vue')
 
@@ -282,10 +321,13 @@ function mountSection() {
   return { router, wrapper: mount(HomeSlotsSection, { global: { plugins: [router] } }) }
 }
 
+// Cada escenario se lee a su hora de referencia (MOCK_SCENARIO_CLOCK) en el día de NOW
 function loadScenario(scenario: HomeMockScenario): void {
-  const response = buildMockSlots(scenario, NOW)
+  const now = mockScenarioNow(scenario, NOW)
+  nowState.value = now
+  const response = buildMockSlots(scenario, now)
   slotsState.data.value = response
-  alertsState.data.value = buildMockAlerts(scenario, response.slots, NOW)
+  alertsState.data.value = buildMockAlerts(scenario, response.slots, now)
 }
 
 describe('HomeSlotsSection', () => {
@@ -298,9 +340,11 @@ describe('HomeSlotsSection', () => {
   it('un aviso critical de la comida actual vive en su tarjeta y no en Avisos', () => {
     loadScenario('critical_alert')
     const { wrapper } = mountSection()
-    expect(wrapper.get('.meal-hero__critical').text()).toContain('sigue congelado')
+    expect(wrapper.get('.meal-hero__critical').text()).toContain(
+      'Falta comprar crema antes de las 2:00 pm',
+    )
     const strip = wrapper.get('.home-alerts').text()
-    expect(strip).not.toContain('sigue congelado')
+    expect(strip).not.toContain('Falta comprar crema')
     expect(strip).toContain('La jícama lleva 14 días')
   })
 
@@ -316,9 +360,44 @@ describe('HomeSlotsSection', () => {
     const { wrapper } = mountSection()
     const titles = wrapper.findAll('.meal-hero__title').map((t) => t.text())
     expect(titles.some((t) => t.startsWith('Desayuno'))).toBe(false)
-    // jícama (warning) + 2 stale + 2 info = 5 items → 2 visibles + "Ver todos (5)"
-    expect(wrapper.get('.home-alerts').text()).toContain('Ver todos (5)')
+    // jícama (warning) + 2 stale = 3 items → 2 visibles + "Ver todos (3)"
+    expect(wrapper.get('.home-alerts').text()).toContain('Ver todos (3)')
   })
+
+  it('warning_escalates: el warning a menos de 2 h se ve rojo con su caja', () => {
+    loadScenario('warning_escalates')
+    const { wrapper } = mountSection()
+    const card = wrapper.get('.meal-hero--critical')
+    expect(card.text()).toContain('Lonche de media tarde')
+    expect(card.get('[role="status"]').text()).toContain('Compra tostadas antes de las 3:00 pm')
+  })
+
+  it('mixed: comida en ámbar, lonche en color normal, general y desayuno en Avisos', () => {
+    loadScenario('mixed')
+    const { wrapper } = mountSection()
+    const heroes = wrapper.findAll('.meal-hero')
+    expect(heroes[0]?.classes()).toContain('meal-hero--warning')
+    expect(heroes[1]?.classes()).not.toContain('meal-hero--warning')
+    expect(heroes[1]?.classes()).not.toContain('meal-hero--critical')
+    const items = wrapper.getComponent(HomeAlertsCompact).props('items') as StripItem[]
+    expect(items.map((i) => i.id)).toEqual(['alert-jicama', 'alert-breakfast-leftovers'])
+  })
+
+  it.each(HOME_MOCK_SCENARIOS)(
+    '%s: cada aviso aparece una sola vez (conteos de tarjetas + Avisos)',
+    (scenario) => {
+      loadScenario(scenario)
+      const { wrapper } = mountSection()
+      const inCards = wrapper
+        .findAll('.slot-alert-badge__pill')
+        .reduce((sum, pill) => sum + Number(pill.text().replace(/\D/g, '')), 0)
+      const strip = wrapper.findComponent(HomeAlertsCompact)
+      const stripAlerts = strip.exists()
+        ? (strip.props('items') as StripItem[]).filter((i) => i.kind === 'alert').length
+        : 0
+      expect(inCards + stripAlerts).toBe(alertsState.data.value?.length)
+    },
+  )
 
   it('con avisos en error las comidas siguen sin avisos', () => {
     loadScenario('critical_alert')

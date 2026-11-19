@@ -74,14 +74,20 @@ import { useHomeAlerts, useHomeSlots } from 'src/composables/useHomeData'
 import { isEnabled, isPageEnabled, useFeatureFlags } from 'src/composables/useFeatureFlags'
 import { useNow } from 'src/composables/useNow'
 import { carouselSlots, deriveSlotDisplayState } from 'src/utils/meal-slots'
-import { buildStripItems, partitionAlerts, summarizeAlertsForSlot } from 'src/utils/alerts'
+import {
+  buildStripItems,
+  cardAlertSlotIds,
+  partitionAlerts,
+  summarizeAlertsForSlot,
+} from 'src/utils/alerts'
 import SectionError from 'src/components/common/SectionError.vue'
 import MealSlotCarousel from 'src/components/home/MealSlotCarousel.vue'
 import HomeAlertsCompact from 'src/components/home/HomeAlertsCompact.vue'
 
 // Comidas de hoy (carrusel) + bloque Avisos. Se muestra con home.mealSlots
 // prendido y reemplaza a la sección de avisos sin carrusel. Un aviso vive en un solo
-// lugar: en la tarjeta de su comida si está en el carrusel, si no en Avisos.
+// lugar: en la tarjeta de su comida si está en el carrusel (y entre las primeras
+// ALERTS_IN_CARD_MAX_SLOTS), si no en Avisos. La regla vive en src/utils/alerts.ts.
 const emit = defineEmits<{ action: [slot: MealSlot, action: SlotAction] }>()
 
 const router = useRouter()
@@ -101,17 +107,17 @@ const alerts = computed<AlertItem[]>(() =>
 )
 
 const slides = computed(() => carouselSlots(slots.value, now.value))
-const partitioned = computed(() =>
-  partitionAlerts(
-    alerts.value,
-    slides.value.map((slot) => slot.id),
-  ),
-)
+const partitioned = computed(() => partitionAlerts(alerts.value, cardAlertSlotIds(slides.value)))
 
+// La gravedad depende de la hora (escalado por dueAt): se recalcula con now
 const summaries = computed(() => {
   const result: Record<string, SlotAlertSummary | null> = {}
   for (const slot of slides.value) {
-    result[slot.id] = summarizeAlertsForSlot(partitioned.value.bySlot[slot.id] ?? [], slot.id)
+    result[slot.id] = summarizeAlertsForSlot(
+      partitioned.value.bySlot[slot.id] ?? [],
+      slot.id,
+      now.value,
+    )
   }
   return result
 })
@@ -120,6 +126,7 @@ const stripItems = computed(() =>
   buildStripItems(
     partitioned.value.general,
     slots.value.filter((slot) => deriveSlotDisplayState(slot, now.value) === 'stale'),
+    now.value,
   ),
 )
 

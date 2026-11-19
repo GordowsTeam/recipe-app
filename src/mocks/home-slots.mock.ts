@@ -2,10 +2,11 @@ import type { AlertItem } from 'src/types/home.types'
 import type { HomeMockScenario, HomeSlotsResponse, MealSlot, SlotMember } from 'src/types/meal-slot'
 
 // Datos simulados de GET /api/home/slots y de los avisos ligados a slots.
-// Los horarios son relativos a `now` para que el estado mostrado de cada
-// escenario sea determinista sin importar la hora real (por eso un desayuno
-// puede quedar "en la noche"). Solo se guardan estados persistidos: los
-// derivados (delayed_*, stale) salen de src/utils/meal-slots.ts.
+// Las horas son fijas (hora local del día de `now`) y coherentes entre sí.
+// Cada escenario tiene una hora de referencia (MOCK_SCENARIO_CLOCK): con
+// now = mockScenarioNow(scenario) el estado derivado es el que el escenario
+// describe. Solo se guardan estados persistidos: los derivados (delayed_*,
+// stale) salen de src/utils/meal-slots.ts.
 
 export const HOME_MOCK_SCENARIOS: readonly HomeMockScenario[] = [
   'in_progress',
@@ -15,9 +16,24 @@ export const HOME_MOCK_SCENARIOS: readonly HomeMockScenario[] = [
   'all_done',
   'critical_alert',
   'next_meal_alert',
+  'warning_escalates',
+  'mixed',
 ]
 
 export const DEFAULT_HOME_MOCK_SCENARIO: HomeMockScenario = 'in_progress'
+
+// Hora local ("HH:MM") a la que se lee cada escenario
+export const MOCK_SCENARIO_CLOCK: Record<HomeMockScenario, string> = {
+  in_progress: '13:20',
+  unplanned: '13:20',
+  delayed: '13:20',
+  stale: '13:20',
+  all_done: '21:15',
+  critical_alert: '13:20',
+  next_meal_alert: '13:20',
+  warning_escalates: '13:20',
+  mixed: '13:20',
+}
 
 export const MOCK_SLOT_IDS = {
   breakfast: 'slot-breakfast',
@@ -69,19 +85,30 @@ function toLocalIso(date: Date): string {
   )
 }
 
+// "HH:MM" en el día local de `day`
+function atClock(day: Date, hhmm: string): Date {
+  const [hours = 0, minutes = 0] = hhmm.split(':').map(Number)
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hours, minutes)
+}
+
+// La hora de referencia del escenario en el día local de `day`
+export function mockScenarioNow(scenario: HomeMockScenario, day: Date = new Date()): Date {
+  return atClock(day, MOCK_SCENARIO_CLOCK[scenario])
+}
+
 export function buildMockSlots(
   scenario: HomeMockScenario,
-  now: Date = new Date(),
+  now: Date = mockScenarioNow(scenario),
 ): HomeSlotsResponse {
-  // Minutos relativos a now → ISO con offset
-  const at = (minutes: number): string => toLocalIso(new Date(now.getTime() + minutes * 60_000))
+  const at = (hhmm: string): string => toLocalIso(atClock(now, hhmm))
 
+  // Día base: desayuno 8:30 · comida 2:00 pm · lonche 5:30 pm · cena 8:30 pm
   const breakfast = (slot: Partial<MealSlot>): MealSlot => ({
     id: MOCK_SLOT_IDS.breakfast,
     kind: 'base',
     baseType: 'breakfast',
     label: 'Desayuno',
-    targetTime: at(-300),
+    targetTime: at('08:30'),
     status: 'done',
     recipe: { id: 'r-12', name: 'Chilaquiles verdes' },
     members: [sofia],
@@ -92,14 +119,14 @@ export function buildMockSlots(
     kind: 'base',
     baseType: 'lunch',
     label: 'Comida',
-    targetTime: at(40),
+    targetTime: at('14:00'),
     status: 'in_progress',
     recipe: { id: 'r-31', name: 'Enchiladas poblanas' },
-    startBy: at(-55),
-    startedAt: at(-50),
-    estimatedEndAt: at(35),
+    startBy: at('12:45'),
+    startedAt: at('12:50'),
+    estimatedEndAt: at('13:55'),
     progress: 45,
-    lastUpdatedAt: at(-10),
+    lastUpdatedAt: at('13:10'),
     members: [sofia, adrian],
     suggestion: null,
     ...slot,
@@ -108,11 +135,11 @@ export function buildMockSlots(
     id: MOCK_SLOT_IDS.snack,
     kind: 'custom',
     label: 'Lonche de media tarde',
-    targetTime: at(150),
+    targetTime: at('17:30'),
     status: 'planned',
     recipe: { id: 'r-48', name: 'Tostadas de tinga de pollo con crema y queso fresco' },
-    startBy: at(90),
-    estimatedEndAt: at(145),
+    startBy: at('16:30'),
+    estimatedEndAt: at('17:25'),
     members: [sofia, adrian, alejandra, mateo],
     suggestion: null,
     ...slot,
@@ -122,7 +149,7 @@ export function buildMockSlots(
     kind: 'base',
     baseType: 'dinner',
     label: 'Cena',
-    targetTime: at(360),
+    targetTime: at('20:30'),
     status: 'unplanned',
     members: [],
     suggestion: null,
@@ -143,18 +170,15 @@ export function buildMockSlots(
   }
 
   const date = toLocalIso(now).slice(0, 10)
-  const inProgressDay = (): MealSlot[] => [
-    breakfast({}),
-    lunch({}),
-    snack({}),
-    dinner({}), // sin sugerencia → "Elegir comida"
-  ]
 
   switch (scenario) {
+    // 1:20 pm: la comida va a medias, el lonche planeado, la cena sin planear
     case 'in_progress':
     case 'critical_alert':
     case 'next_meal_alert':
-      return { date, slots: inProgressDay() }
+    case 'warning_escalates':
+    case 'mixed':
+      return { date, slots: [breakfast({}), lunch({}), snack({}), dinner({})] }
 
     case 'unplanned':
       return {
@@ -164,7 +188,6 @@ export function buildMockSlots(
           withoutPlan(
             lunch({
               ...unplanned,
-              targetTime: at(60),
               suggestion: {
                 recipeId: 'r-55',
                 name: 'Calabacitas a la mexicana',
@@ -178,7 +201,6 @@ export function buildMockSlots(
           withoutPlan(
             snack({
               ...unplanned,
-              targetTime: at(180),
               suggestion: {
                 recipeId: 'r-61',
                 name: 'Molletes con pico de gallo',
@@ -200,41 +222,41 @@ export function buildMockSlots(
         ],
       }
 
+    // 1:20 pm: la comida debía estar a la 1:05 ("Va tarde"); el lonche debía
+    // empezar a la 1:10 ("Hay que empezar")
     case 'delayed':
       return {
         date,
         slots: [
           breakfast({}),
-          // Ya debía estar lista → "Va tarde"
           lunch({
-            targetTime: at(-20),
-            startBy: at(-110),
-            startedAt: at(-100),
-            estimatedEndAt: at(-15),
+            targetTime: at('13:00'),
+            startBy: at('11:30'),
+            startedAt: at('11:40'),
+            estimatedEndAt: at('13:05'),
             progress: 80,
-            lastUpdatedAt: at(-25),
+            lastUpdatedAt: at('12:55'),
           }),
-          // Ya debía empezar → "Hay que empezar"
-          snack({ targetTime: at(60), startBy: at(-10), estimatedEndAt: at(55) }),
+          snack({ targetTime: at('14:20'), startBy: at('13:10'), estimatedEndAt: at('14:15') }),
           dinner({
             status: 'planned',
-            targetTime: at(300),
+            targetTime: at('18:20'),
             recipe: { id: 'r-22', name: 'Caldo de res' },
-            startBy: at(180),
-            estimatedEndAt: at(290),
+            startBy: at('16:20'),
+            estimatedEndAt: at('18:10'),
             members: [alejandra],
           }),
         ],
       }
 
+    // 1:20 pm: desayuno (9:40) y comida (11:20) pasaron STALE_GRACE_MIN sin registrarse
     case 'stale':
       return {
         date,
         slots: [
-          // Pasaron más de STALE_GRACE_MIN sin registrarse → "sin registrar"
-          breakfast({ status: 'planned', targetTime: at(-200), startBy: at(-240) }),
-          withoutPlan(lunch({ ...unplanned, targetTime: at(-120) })),
-          snack({ targetTime: at(90), startBy: at(30), estimatedEndAt: at(85) }),
+          breakfast({ status: 'planned', targetTime: at('09:40'), startBy: at('09:00') }),
+          withoutPlan(lunch({ ...unplanned, targetTime: at('11:20') })),
+          snack({ targetTime: at('14:50'), startBy: at('13:50'), estimatedEndAt: at('14:45') }),
           dinner({
             suggestion: {
               recipeId: 'r-61',
@@ -247,16 +269,16 @@ export function buildMockSlots(
         ],
       }
 
+    // 9:15 pm: todo resuelto
     case 'all_done':
       return {
         date,
         slots: [
           breakfast({}),
-          lunch({ status: 'done', targetTime: at(-240), progress: 100 }),
-          snack({ status: 'skipped', targetTime: at(-120) }),
+          lunch({ status: 'done', progress: 100 }),
+          snack({ status: 'skipped' }),
           dinner({
             status: 'done',
-            targetTime: at(-30),
             recipe: { id: 'r-22', name: 'Caldo de res' },
             members: [alejandra],
           }),
@@ -265,59 +287,153 @@ export function buildMockSlots(
   }
 }
 
-// Avisos del escenario. Los ligados a una comida usan los slotId del mismo
-// escenario; si el slot no existe, el aviso queda como general.
+// Avisos del escenario. Los de una comida llevan el slotId real del escenario;
+// si el slot no existe, el aviso queda como general.
 export function buildMockAlerts(
   scenario: HomeMockScenario,
   slots: MealSlot[],
-  now: Date = new Date(),
+  now: Date = mockScenarioNow(scenario),
 ): AlertItem[] {
-  const at = (minutes: number): string => toLocalIso(new Date(now.getTime() + minutes * 60_000))
+  const at = (hhmm: string): string => toLocalIso(atClock(now, hhmm))
   const slotIdOf = (id: string): string | null => slots.find((slot) => slot.id === id)?.id ?? null
 
-  const general: AlertItem[] = [
-    {
-      id: 'alert-jicama',
-      type: 'warning',
-      title: 'La jícama lleva 14 días',
-      subtitle: 'Revísala antes de planear la cena',
-      slotId: null,
-      severity: 'warning',
-    },
-    {
-      id: 'alert-chicken-thaw',
-      type: 'info',
-      title: 'Pollo descongelando · 62%',
-      subtitle: 'Listo aprox. en 1 h',
-      progress: 62,
-      severity: 'info',
-      dueAt: at(60),
-    },
-    // Su comida ya pasó: no está en el carrusel, así que cae en Avisos
-    {
-      id: 'alert-breakfast-leftovers',
-      type: 'info',
-      title: 'Guarda las sobras del desayuno',
-      subtitle: 'Duran 3 días en el refrigerador',
-      slotId: slotIdOf(MOCK_SLOT_IDS.breakfast),
-    },
-  ]
+  // General: no pertenece a ninguna comida → bloque Avisos
+  const jicama: AlertItem = {
+    id: 'alert-jicama',
+    type: 'warning',
+    title: 'La jícama lleva 14 días',
+    subtitle: 'Revísala antes de planear la cena',
+    slotId: null,
+    severity: 'warning',
+  }
+  // El pollo es para la tinga del lonche (empieza 4:30 pm); queda listo a las 3:00 pm
+  const chickenThaw: AlertItem = {
+    id: 'alert-chicken-thaw',
+    type: 'info',
+    title: 'Pollo descongelando · 62%',
+    subtitle: 'Listo aprox. a las 3:00 pm para la tinga',
+    progress: 62,
+    slotId: slotIdOf(MOCK_SLOT_IDS.snack),
+    severity: 'info',
+    dueAt: at('15:00'),
+  }
+  // Su comida (el desayuno) ya pasó: no está en el carrusel → bloque Avisos
+  const breakfastLeftovers: AlertItem = {
+    id: 'alert-breakfast-leftovers',
+    type: 'info',
+    title: 'Guarda las sobras del desayuno',
+    subtitle: 'Duran 3 días en el refrigerador',
+    slotId: slotIdOf(MOCK_SLOT_IDS.breakfast),
+    severity: 'info',
+  }
+  const lunchStep: AlertItem = {
+    id: 'alert-lunch-step',
+    type: 'info',
+    title: 'Adrián no ha marcado su paso',
+    subtitle: 'Tatemar chiles',
+    slotId: slotIdOf(MOCK_SLOT_IDS.lunch),
+    severity: 'info',
+  }
 
   switch (scenario) {
-    case 'critical_alert':
+    // Escenario por defecto: muestra los tres colores a la 1:20 pm.
+    // Comida en rojo (warning que escala: dueAt 1:45 pm, a 25 min), lonche en
+    // ámbar (pollo por revisar, sin hora límite) y cena en ámbar (sin planear,
+    // dueAt 6:00 pm: pasa a rojo a las 4:00 pm conforme avanza el reloj).
+    case 'in_progress':
       return [
-        ...general,
+        jicama,
+        breakfastLeftovers,
         {
-          id: 'alert-lunch-chicken',
+          id: 'alert-lunch-step-late',
           type: 'warning',
-          title: 'El pollo de las enchiladas sigue congelado',
-          subtitle: 'Descongélalo en agua fría o cambia la receta',
+          title: 'Adrián no ha terminado de tatemar los chiles',
+          subtitle: 'Las enchiladas los necesitan a la 1:45 pm',
           slotId: slotIdOf(MOCK_SLOT_IDS.lunch),
-          severity: 'critical',
-          dueAt: at(15),
+          severity: 'warning',
+          dueAt: at('13:45'),
         },
         {
+          id: 'alert-chicken-thaw-check',
+          type: 'warning',
+          title: 'Ya es hora de revisar el pollo',
+          subtitle: 'Debía terminar de descongelarse a la 1:00 pm para la tinga',
+          slotId: slotIdOf(MOCK_SLOT_IDS.snack),
+          severity: 'warning',
+        },
+        {
+          id: 'alert-dinner-unplanned',
+          type: 'warning',
+          title: 'La cena no está planeada',
+          subtitle: 'Decide qué cenar antes de las 6:00 pm',
+          slotId: slotIdOf(MOCK_SLOT_IDS.dinner),
+          severity: 'warning',
+          dueAt: at('18:00'),
+        },
+      ]
+
+    // Comida (2:00 pm) con un aviso critical y uno info → tarjeta en rojo
+    case 'critical_alert':
+      return [
+        jicama,
+        chickenThaw,
+        breakfastLeftovers,
+        {
           id: 'alert-lunch-cream',
+          type: 'warning',
+          title: 'Falta comprar crema antes de las 2:00 pm',
+          subtitle: 'Las enchiladas la necesitan para servirse',
+          slotId: slotIdOf(MOCK_SLOT_IDS.lunch),
+          severity: 'critical',
+          dueAt: at('14:00'),
+        },
+        lunchStep,
+      ]
+
+    // Lonche con un warning a 3 h 10 min de su hora límite → ámbar
+    case 'next_meal_alert':
+      return [
+        jicama,
+        chickenThaw,
+        breakfastLeftovers,
+        {
+          id: 'alert-snack-tostadas',
+          type: 'warning',
+          title: 'Faltan tostadas para el lonche',
+          subtitle: 'Cómpralas antes de las 4:30 pm',
+          slotId: slotIdOf(MOCK_SLOT_IDS.snack),
+          severity: 'warning',
+          dueAt: at('16:30'),
+        },
+      ]
+
+    // Warning con dueAt a 1 h 40 min (< ALERT_ESCALATION_MIN) → se ve rojo
+    case 'warning_escalates':
+      return [
+        jicama,
+        chickenThaw,
+        breakfastLeftovers,
+        {
+          id: 'alert-snack-tostadas',
+          type: 'warning',
+          title: 'Compra tostadas antes de las 3:00 pm',
+          subtitle: 'La tienda de la esquina cierra a las 3:00 pm',
+          slotId: slotIdOf(MOCK_SLOT_IDS.snack),
+          severity: 'warning',
+          dueAt: at('15:00'),
+        },
+      ]
+
+    // Comida con info + warning (ámbar), lonche solo con info (color normal),
+    // un aviso general (jícama) y uno de una comida fuera del carrusel (desayuno)
+    case 'mixed':
+      return [
+        jicama,
+        chickenThaw,
+        breakfastLeftovers,
+        lunchStep,
+        {
+          id: 'alert-lunch-cream-expires',
           type: 'warning',
           title: 'La crema caduca hoy',
           subtitle: 'Úsala en las enchiladas',
@@ -326,33 +442,14 @@ export function buildMockAlerts(
         },
       ]
 
-    case 'next_meal_alert':
-      return [
-        ...general,
-        {
-          id: 'alert-snack-tostadas',
-          type: 'warning',
-          title: 'Faltan tostadas para el lonche',
-          subtitle: 'Agrégalas a la lista de compras',
-          slotId: slotIdOf(MOCK_SLOT_IDS.snack),
-          severity: 'warning',
-          dueAt: at(60),
-        },
-      ]
-
     case 'delayed':
-      return [
-        ...general,
-        {
-          id: 'alert-lunch-step',
-          type: 'info',
-          title: 'Adrián no ha marcado su paso',
-          subtitle: 'Tatemar chiles',
-          slotId: slotIdOf(MOCK_SLOT_IDS.lunch),
-        },
-      ]
+      return [jicama, breakfastLeftovers, lunchStep]
 
-    default:
-      return general
+    case 'unplanned':
+    case 'stale':
+      return [jicama]
+
+    case 'all_done':
+      return [jicama, breakfastLeftovers]
   }
 }

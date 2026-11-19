@@ -1,14 +1,10 @@
 import { http, HttpResponse, passthrough, type JsonBodyType } from 'msw'
 import type { TestFlag } from 'src/types/feature-flags'
 import type { AlertItem, HomeGreeting, HouseMember } from 'src/types/home.types'
-import type { HomeMockScenario } from 'src/types/meal-slot'
 import { isEnabled, useFeatureFlags, useMock } from 'src/composables/useFeatureFlags'
 import { HOME_ENDPOINTS } from 'src/services/home.service'
-import {
-  DEFAULT_HOME_MOCK_SCENARIO,
-  buildMockAlerts,
-  buildMockSlots,
-} from 'src/mocks/home-slots.mock'
+import { buildMockAlerts, buildMockSlots } from 'src/mocks/home-slots.mock'
+import { activeMockScenario } from 'src/mocks/scenario'
 
 // Fuente de verdad de los datos simulados del home, uno por endpoint.
 // MainLayout.vue reutiliza `mockHomeGreeting.user` como placeholder del usuario
@@ -71,16 +67,16 @@ function mockOrPassthrough<T extends JsonBodyType>(flagKey: HomeFlagKey, data: T
   }
 }
 
-function mockScenario(): HomeMockScenario {
-  return DEFAULT_HOME_MOCK_SCENARIO
-}
+// Escenario por URL (?scenario=...), si no el de siempre (ver src/mocks/scenario.ts)
+const mockScenario = activeMockScenario
 
 // Con mealSlots los avisos se ligan a los slots del mismo escenario; sin él,
 // el mock de siempre (sección de avisos sin carrusel).
 function mockAlerts(): AlertItem[] {
   if (!isEnabled(useFeatureFlags().home.mealSlots)) return mockHomeAlerts
   const scenario = mockScenario()
-  return buildMockAlerts(scenario, buildMockSlots(scenario).slots)
+  const now = new Date()
+  return buildMockAlerts(scenario, buildMockSlots(scenario, now).slots, now)
 }
 
 export const homeHandlers = [
@@ -88,7 +84,7 @@ export const homeHandlers = [
   http.get(HOME_ENDPOINTS.alerts, mockOrPassthrough('alerts', mockAlerts)),
   http.get(
     HOME_ENDPOINTS.slots,
-    mockOrPassthrough('mealSlots', () => buildMockSlots(mockScenario())),
+    mockOrPassthrough('mealSlots', () => buildMockSlots(mockScenario(), new Date())),
   ),
   http.get(HOME_ENDPOINTS.houseMembers, mockOrPassthrough('houseMembers', mockHouseMembers)),
 ]
