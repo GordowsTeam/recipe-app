@@ -9,10 +9,22 @@
       @click="open = true"
     >
       <i class="ti ti-settings dev-panel__icon" />
-      <q-badge v-if="hasOverrides" floating color="warning" rounded />
+      <q-badge v-if="hasOverrides || clockOverride" floating color="warning" rounded />
     </q-btn>
 
-    <q-dialog v-model="open" position="right" full-height>
+    <!-- Etiqueta de hora simulada: solo en el Home y con override activo -->
+    <button
+      v-if="clockOverride && route.name === 'home'"
+      type="button"
+      class="dev-clock-tag"
+      :aria-label="`${clockTagText}. Abrir el panel en Hora de la app`"
+      @click="openClockSection"
+    >
+      <i class="ti ti-clock dev-clock-tag__icon" aria-hidden="true" />
+      {{ clockTagText }}
+    </button>
+
+    <q-dialog v-model="open" position="right" full-height @show="onDialogShow">
       <q-card class="dev-panel__card column no-wrap">
         <q-card-section class="row items-center q-pb-sm">
           <i class="ti ti-flask dev-panel__icon q-mr-sm" />
@@ -33,6 +45,101 @@
         <q-separator />
 
         <q-card-section class="col scroll q-px-none">
+          <!-- HORA DE LA APP: se guarda aparte (numa-test-clock) y aplica al instante -->
+          <section
+            ref="clockSection"
+            class="dev-clock q-px-md q-pb-md"
+            aria-labelledby="dev-clock-title"
+          >
+            <div id="dev-clock-title" class="text-overline">Hora de la app</div>
+            <div class="text-caption text-grey-7 q-mb-sm">
+              <template v-if="clockOverride">
+                {{ clockTagText }}. Se aplica sin recargar.
+              </template>
+              <template v-else>Usando la hora real del dispositivo.</template>
+            </div>
+
+            <div class="dev-clock__fields">
+              <label class="dev-clock__field">
+                <span class="text-caption">Fecha</span>
+                <input
+                  v-model="clockDate"
+                  type="date"
+                  class="dev-clock__input"
+                  @change="applyClock"
+                />
+              </label>
+              <label class="dev-clock__field">
+                <span class="text-caption">Hora</span>
+                <input
+                  v-model="clockTime"
+                  type="time"
+                  class="dev-clock__input"
+                  @change="applyClock"
+                />
+              </label>
+            </div>
+
+            <div class="dev-clock__shortcuts" role="group" aria-label="Atajos de hora">
+              <q-btn
+                v-for="time in clockShortcuts"
+                :key="time"
+                outline
+                no-caps
+                color="primary"
+                class="dev-clock__shortcut"
+                :aria-label="`Simular las ${time}`"
+                :aria-pressed="clockOverride !== null && clockTime === time"
+                @click="applyClockTime(time)"
+              >
+                {{ time }}
+              </q-btn>
+            </div>
+
+            <q-btn-toggle
+              v-model="clockMode"
+              :options="clockModeOptions"
+              spread
+              unelevated
+              no-caps
+              toggle-color="primary"
+              class="dev-clock__mode"
+              aria-label="Modo de la hora simulada"
+              @update:model-value="onClockModeChange"
+            />
+
+            <q-btn
+              v-if="suggestedTime"
+              flat
+              no-caps
+              color="primary"
+              class="dev-clock__action full-width"
+              :aria-label="`Usar hora sugerida del escenario ${scenarioName}: ${suggestedTime}`"
+              @click="applyClockTime(suggestedTime)"
+            >
+              Usar hora sugerida ({{ scenarioName }} · {{ suggestedTime }})
+            </q-btn>
+
+            <q-btn
+              flat
+              no-caps
+              color="negative"
+              class="dev-clock__action full-width"
+              :disable="!clockOverride"
+              @click="useRealClock"
+            >
+              <i class="ti ti-clock-off dev-panel__icon q-mr-xs" aria-hidden="true" />
+              Hora real
+            </q-btn>
+
+            <div v-if="hasApiSections" class="dev-clock__note text-caption" role="note">
+              Hay secciones en modo API: la hora simulada solo afecta al cliente; el backend usa su
+              hora real.
+            </div>
+          </section>
+
+          <q-separator />
+
           <!-- Agrupado por vista: cada página con su check y, desplegados, sus features -->
           <q-list dense>
             <template v-for="block in blocks" :key="block.title">
@@ -121,15 +228,27 @@
 
 <script setup lang="ts">
 import '@tabler/icons-webfont/dist/tabler-icons.min.css'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { useQueryClient } from '@tanstack/vue-query'
 import type { FeatureSection, PageKey, TestFlags } from 'src/types/feature-flags'
 import {
   TEST_OVERRIDES_KEY,
+  anyMockActive,
   listTestFlags,
   useFeatureFlags,
   type TestFlagEntry,
 } from 'src/composables/useFeatureFlags'
+import { useNow } from 'src/composables/useNow'
+import {
+  clearClockOverride,
+  getNow,
+  readClockOverride,
+  setClockOverride,
+  toLocalMinuteIso,
+  type TestClockMode,
+} from 'src/utils/clock'
+import { activeMockScenario, suggestedScenarioTime } from 'src/mocks/scenario'
 import {
   accountNavItems,
   featureSectionPage,
@@ -239,6 +358,86 @@ function apply(): void {
   window.location.reload()
 }
 
+// --- Hora de la app (numa-test-clock, aparte de los overrides de flags) ---
+
+const queryClient = useQueryClient()
+const now = useNow()
+const clockSection = ref<HTMLElement | null>(null)
+let focusClockOnShow = false
+
+const clockOverride = ref(readClockOverride())
+const initialClock = toLocalMinuteIso(
+  clockOverride.value ? new Date(clockOverride.value.iso) : getNow(),
+)
+const clockDate = ref(initialClock.slice(0, 10))
+const clockTime = ref(initialClock.slice(11, 16))
+const clockMode = ref<TestClockMode>(clockOverride.value?.mode ?? 'frozen')
+
+const clockShortcuts = ['07:30', '14:00', '20:00', '23:30'] as const
+const clockModeOptions = [
+  { label: 'Congelada', value: 'frozen' },
+  { label: 'Corriendo', value: 'running' },
+]
+
+// Hora sugerida del escenario de los mocks (?scenario=...), solo con MSW activo
+const mocksActive = anyMockActive(current)
+const scenarioName = mocksActive ? activeMockScenario() : ''
+const suggestedTime = mocksActive ? suggestedScenarioTime() : null
+
+const hasApiSections = listTestFlags(current).some(({ flag }) => flag.enabled && !flag.useMock)
+
+// "Hora simulada · 14:00 · congelada"; corriendo muestra la hora que avanza
+const clockTagText = computed(() => {
+  const override = clockOverride.value
+  if (!override) return ''
+  const shown = override.mode === 'frozen' ? new Date(override.iso) : now.value
+  const hhmm = toLocalMinuteIso(shown).slice(11, 16)
+  return `Hora simulada · ${hhmm} · ${override.mode === 'frozen' ? 'congelada' : 'corriendo'}`
+})
+
+// Guarda el override y lo aplica sin recargar: useNow() se entera por evento y
+// los mocks se vuelven a pedir para tomar el día de la hora simulada
+function applyClock(): void {
+  if (!clockDate.value || !clockTime.value) return
+  setClockOverride(clockMode.value, `${clockDate.value}T${clockTime.value}`)
+  clockOverride.value = readClockOverride()
+  void queryClient.invalidateQueries()
+}
+
+function applyClockTime(time: string): void {
+  clockTime.value = time
+  applyClock()
+}
+
+// Cambiar de modo solo reaplica si ya hay una hora simulada
+function onClockModeChange(): void {
+  if (clockOverride.value) applyClock()
+}
+
+function useRealClock(): void {
+  clearClockOverride()
+  clockOverride.value = null
+  const real = toLocalMinuteIso(getNow())
+  clockDate.value = real.slice(0, 10)
+  clockTime.value = real.slice(11, 16)
+  void queryClient.invalidateQueries()
+}
+
+function openClockSection(): void {
+  focusClockOnShow = true
+  open.value = true
+}
+
+function onDialogShow(): void {
+  if (!focusClockOnShow) return
+  focusClockOnShow = false
+  void nextTick(() => {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    clockSection.value?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' })
+    clockSection.value?.querySelector<HTMLInputElement>('input[type="time"]')?.focus()
+  })
+}
+
 function reset(): void {
   try {
     localStorage.removeItem(TEST_OVERRIDES_KEY)
@@ -267,5 +466,88 @@ function reset(): void {
 .dev-panel__card {
   width: 360px;
   max-width: 100vw;
+}
+
+/* Etiqueta discreta a la izquierda del FAB, sobre la barra inferior */
+.dev-clock-tag {
+  position: fixed;
+  left: 16px;
+  bottom: 96px;
+  z-index: 3000;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  max-width: calc(100vw - 92px); /* no choca con el FAB */
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(33, 33, 33, 0.88);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.dev-clock-tag__icon {
+  font-size: 14px;
+}
+
+.dev-clock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dev-clock__fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.dev-clock__field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dev-clock__input {
+  min-height: 44px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid rgba(0, 0, 0, 0.24);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px; /* evita el zoom automático de iOS al enfocar */
+}
+
+.dev-clock__shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.dev-clock__shortcut,
+.dev-clock__mode,
+.dev-clock__action {
+  min-height: 44px;
+}
+
+.dev-clock__shortcut[aria-pressed='true'] {
+  background: var(--q-primary) !important;
+  color: #fff !important;
+}
+
+.dev-clock__note {
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(242, 192, 55, 0.18);
 }
 </style>

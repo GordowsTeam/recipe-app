@@ -1,9 +1,12 @@
 import type { AlertItem } from 'src/types/home.types'
 import type { HomeMockScenario, HomeSlotsResponse, MealSlot, SlotMember } from 'src/types/meal-slot'
+import { getNow } from 'src/utils/clock'
 
 // Datos simulados de GET /api/home/slots y de los avisos ligados a slots.
-// Las horas son fijas (hora local del día de `now`) y coherentes entre sí.
-// Cada escenario tiene una hora de referencia (MOCK_SCENARIO_CLOCK): con
+// Horas fijas y coherentes entre sí (no offsets relativos a now), aplicadas sobre
+// el día local de `now` (por defecto getNow(), que respeta la hora simulada del
+// DevPanel): cambiar la hora cambia los estados derivados sin tocar los datos.
+// Cada escenario tiene una hora sugerida (MOCK_SCENARIO_CLOCK): con
 // now = mockScenarioNow(scenario) el estado derivado es el que el escenario
 // describe. Solo se guardan estados persistidos: los derivados (delayed_*,
 // stale) salen de src/utils/meal-slots.ts.
@@ -92,23 +95,23 @@ function atClock(day: Date, hhmm: string): Date {
 }
 
 // La hora de referencia del escenario en el día local de `day`
-export function mockScenarioNow(scenario: HomeMockScenario, day: Date = new Date()): Date {
+export function mockScenarioNow(scenario: HomeMockScenario, day: Date = getNow()): Date {
   return atClock(day, MOCK_SCENARIO_CLOCK[scenario])
 }
 
 export function buildMockSlots(
   scenario: HomeMockScenario,
-  now: Date = mockScenarioNow(scenario),
+  now: Date = getNow(),
 ): HomeSlotsResponse {
   const at = (hhmm: string): string => toLocalIso(atClock(now, hhmm))
 
-  // Día base: desayuno 8:30 · comida 2:00 pm · lonche 5:30 pm · cena 8:30 pm
+  // Día base: desayuno 8:00 · comida 2:00 pm · lonche 5:30 pm · cena 8:30 pm
   const breakfast = (slot: Partial<MealSlot>): MealSlot => ({
     id: MOCK_SLOT_IDS.breakfast,
     kind: 'base',
     baseType: 'breakfast',
     label: 'Desayuno',
-    targetTime: at('08:30'),
+    targetTime: at('08:00'),
     status: 'done',
     recipe: { id: 'r-12', name: 'Chilaquiles verdes' },
     members: [sofia],
@@ -292,7 +295,7 @@ export function buildMockSlots(
 export function buildMockAlerts(
   scenario: HomeMockScenario,
   slots: MealSlot[],
-  now: Date = mockScenarioNow(scenario),
+  now: Date = getNow(),
 ): AlertItem[] {
   const at = (hhmm: string): string => toLocalIso(atClock(now, hhmm))
   const slotIdOf = (id: string): string | null => slots.find((slot) => slot.id === id)?.id ?? null

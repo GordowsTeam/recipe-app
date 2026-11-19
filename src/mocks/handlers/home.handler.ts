@@ -5,6 +5,7 @@ import { isEnabled, useFeatureFlags, useMock } from 'src/composables/useFeatureF
 import { HOME_ENDPOINTS } from 'src/services/home.service'
 import { buildMockAlerts, buildMockSlots } from 'src/mocks/home-slots.mock'
 import { activeMockScenario } from 'src/mocks/scenario'
+import { getNow } from 'src/utils/clock'
 
 // Fuente de verdad de los datos simulados del home, uno por endpoint.
 // MainLayout.vue reutiliza `mockHomeGreeting.user` como placeholder del usuario
@@ -75,7 +76,7 @@ const mockScenario = activeMockScenario
 function mockAlerts(): AlertItem[] {
   if (!isEnabled(useFeatureFlags().home.mealSlots)) return mockHomeAlerts
   const scenario = mockScenario()
-  const now = new Date()
+  const now = getNow()
   return buildMockAlerts(scenario, buildMockSlots(scenario, now).slots, now)
 }
 
@@ -84,7 +85,7 @@ export const homeHandlers = [
   http.get(HOME_ENDPOINTS.alerts, mockOrPassthrough('alerts', mockAlerts)),
   http.get(
     HOME_ENDPOINTS.slots,
-    mockOrPassthrough('mealSlots', () => buildMockSlots(mockScenario(), new Date())),
+    mockOrPassthrough('mealSlots', () => buildMockSlots(mockScenario(), getNow())),
   ),
   http.get(HOME_ENDPOINTS.houseMembers, mockOrPassthrough('houseMembers', mockHouseMembers)),
 ]

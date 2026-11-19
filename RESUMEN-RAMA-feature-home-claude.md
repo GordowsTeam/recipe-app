@@ -77,6 +77,17 @@ Ahora:
 - `mocks/handlers/recipe.handler.ts` (nuevo): mocks de "Mis recetas" (listar, borrar, crear) con estado en memoria. Usa `*/api/...` porque `src/api/recipe.ts` llama a `VITE_API_URL` (otro origen). ⚠️ Estos handlers **no** consultan flags (ver §7.3).
 - `mocks/browser.ts`: registra ambos grupos de handlers.
 
+### 2.6 Hora simulada (solo test)
+
+- **Para qué:** ver cómo se comporta el Home en distintos momentos del día sin esperar a que lleguen.
+- **Cómo se usa:** DevPanel (⚙) → sección **Hora de la app**. Eliges fecha y hora (con el selector nativo del celular) o tocas un atajo (07:30, 14:00, 20:00, 23:30). **Congelada** deja la hora fija; **Corriendo** parte de esa hora y avanza. **Hora real** borra el override. Se aplica al instante, sin recargar. Con MSW activo, **Usar hora sugerida** pone la hora a la que el escenario de `?scenario=...` se ve como lo describe.
+- Mientras hay hora simulada, el Home muestra la etiqueta *"Hora simulada · 14:00 · congelada"* abajo a la izquierda. Al tocarla se abre el panel en esa sección.
+- **Dónde vive:** `src/utils/clock.ts` → `getNow()` es la única función que lee la hora. `useNow()`, los mocks y los handlers MSW la usan; las reglas puras siguen recibiendo `now` por parámetro.
+- **Clave de localStorage:** `numa-test-clock` → `{ mode: 'frozen' | 'running', iso: 'YYYY-MM-DDTHH:MM' (hora local), offsetMs?: number }`. Se guarda aparte de `numa-test-overrides`. Si el valor es inválido se ignora.
+- **Solo afecta al cliente:** las secciones en modo API usan la hora real del backend (el panel lo avisa).
+- **No existe fuera de test:** la rama del override está detrás de `import.meta.env.VITE_ENV === 'test'` y el build la elimina. En el `dist/` de staging no aparece `numa-test-clock`.
+- **Mocks:** horas fijas (desayuno 8:00, comida 2:00 pm, lonche 5:30 pm, cena 8:30 pm) sobre el día de `getNow()`. Cambiar la hora cambia los estados derivados (`delayed_*`, `stale`) sin tocar los datos.
+
 ---
 
 ## 3. Ambientes: qué se permite y qué no

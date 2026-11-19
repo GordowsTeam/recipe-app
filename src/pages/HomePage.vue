@@ -101,6 +101,7 @@ import HouseMemberCard from 'src/components/common/HouseMemberCard.vue'
 import SectionError from 'src/components/common/SectionError.vue'
 import { useHomeAlerts, useHomeGreeting, useHouseMembers } from 'src/composables/useHomeData'
 import { isEnabled, useFeatureFlags } from 'src/composables/useFeatureFlags'
+import { useNow } from 'src/composables/useNow'
 
 defineOptions({ name: 'HomePage' })
 
@@ -135,8 +136,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('offline', updateOnlineStatus)
 })
 
+// El saludo sigue la hora de la app (getNow vía useNow): respeta la hora simulada
+const now = useNow()
 const greetingText = computed(() => {
-  const hour = new Date().getHours()
+  const hour = now.value.getHours()
   if (hour < 12) return 'Buenos días'
   if (hour < 19) return 'Buenas tardes'
   return 'Buenas noches'

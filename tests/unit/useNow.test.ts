@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, type Ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { useNow } from 'src/composables/useNow'
+import { clearClockOverride, setClockOverride } from 'src/utils/clock'
 
 function mountWithNow(): { now: Ref<Date>; unmount: () => void } {
   let now!: Ref<Date>
@@ -42,5 +43,16 @@ describe('useNow', () => {
     vi.advanceTimersByTime(180_000)
     expect(now.value.getTime()).toBe(frozen)
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('toma la hora simulada del DevPanel al instante, sin esperar el intervalo', () => {
+    vi.stubEnv('VITE_ENV', 'test')
+    const { now, unmount } = mountWithNow()
+    setClockOverride('frozen', '2026-11-09T20:30')
+    expect([now.value.getHours(), now.value.getMinutes()]).toEqual([20, 30])
+    clearClockOverride()
+    expect(now.value.getTime()).toBe(Date.now())
+    unmount()
+    vi.unstubAllEnvs()
   })
 })
