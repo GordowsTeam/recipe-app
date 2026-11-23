@@ -13,6 +13,8 @@ npm install
 quasar dev
 ```
 
+> **Mocks y DevPanel al clonar:** `quasar dev` arranca con `VITE_ENV=test` desde `.env.development` (versionado), así que los mocks (MSW) y el DevPanel funcionan sin configurar nada. Sí necesitas tu propio `.env` (no versionado) con la URL de la API y Cognito. Al abrir la app, la consola muestra `[Numa] Mocks activos para: …` o el ambiente en uso. Si los mocks no cargan, ve a "Cómo se activan los mocks" en `RESUMEN-RAMA-feature-home-claude.md`.
+
 
 ### Lint the files
 ```bash

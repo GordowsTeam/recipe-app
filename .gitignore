@@ -37,3 +37,4 @@ yarn.lock
 *.idsig
 *.base64
 *.keystore
+.env.*.local

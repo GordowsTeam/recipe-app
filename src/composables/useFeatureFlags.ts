@@ -9,28 +9,28 @@ import type {
 import { testFlags } from 'src/config/flags.testing'
 import { stagingFlags } from 'src/config/flags.staging'
 import { productionFlags } from 'src/config/flags.production'
+import { resolveAppEnv } from 'src/utils/app-env'
 
-const env: Env = import.meta.env.VITE_ENV ?? 'production'
+// Si VITE_ENV falta o es desconocido cae en producción (el más restrictivo)
+const env: Env = resolveAppEnv(import.meta.env.VITE_ENV).env
+
+// Las ramas de test comparan el literal import.meta.env.VITE_ENV === 'test':
+// Vite lo reemplaza en build y el minificador elimina la rama (y lo que solo
+// ella usa, como la clave de overrides y el arranque de MSW) en staging/producción.
+const IS_TEST_BUILD = import.meta.env.VITE_ENV === 'test'
 
 // Key de localStorage donde el DevPanel guarda los overrides (solo test)
 export const TEST_OVERRIDES_KEY = 'numa-test-overrides'
 
 export function useFeatureFlags(): AppFlags {
-  switch (env) {
-    case 'test':
-      return readTestFlags()
-    case 'staging':
-      return stagingFlags
-    case 'production':
-    default:
-      return productionFlags
-  }
+  if (IS_TEST_BUILD) return readTestFlags()
+  return env === 'staging' ? stagingFlags : productionFlags
 }
 
 // Helper: determina si un feature debe usar datos mock
 // Solo retorna true en test y cuando el flag lo indica
 export function useMock(flag: TestFlag | boolean): boolean {
-  if (env !== 'test') return false
+  if (!IS_TEST_BUILD) return false
   if (typeof flag === 'boolean') return false
   return flag.useMock
 }
@@ -43,7 +43,7 @@ export function isEnabled(flag: TestFlag | boolean): boolean {
 }
 
 export function isTestEnv(): boolean {
-  return env === 'test'
+  return IS_TEST_BUILD
 }
 
 // Página completa (menú + ruta) habilitada en el ambiente actual

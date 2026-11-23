@@ -1,15 +1,29 @@
 import { defineBoot } from '#q-app/wrappers'
 import type { TestFlags } from 'src/types/feature-flags'
-import { anyMockActive, isTestEnv, useFeatureFlags } from 'src/composables/useFeatureFlags'
+import {
+  anyMockActive,
+  isTestEnv,
+  listTestFlags,
+  useFeatureFlags,
+} from 'src/composables/useFeatureFlags'
+import { announceStartup } from 'src/utils/app-env'
 
 // Intercepta las peticiones a /api/* con datos simulados mientras no exista
 // el endpoint real (ver docs/numa-home-design.md). Solo corre con VITE_ENV=test
 // y solo si algún feature tiene useMock: true (src/config/flags.testing.ts o
-// los overrides del DevPanel). En staging/producción nunca arranca.
+// los overrides del panel de pruebas). En staging/producción nunca arranca.
+// Al iniciar deja un único mensaje en consola con el ambiente y los mocks activos.
 export default defineBoot(async () => {
-  if (!isTestEnv()) return
+  if (!isTestEnv()) {
+    announceStartup(import.meta.env.VITE_ENV, [])
+    return
+  }
 
   const flags = useFeatureFlags() as TestFlags
+  const mockFeatures = listTestFlags(flags)
+    .filter(({ flag }) => flag.useMock)
+    .map(({ section, feature }) => (feature === null ? section : `${section}.${feature}`))
+  announceStartup(import.meta.env.VITE_ENV, mockFeatures)
   if (!anyMockActive(flags)) return
 
   const { worker } = await import('src/mocks/browser')
