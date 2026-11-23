@@ -1,6 +1,7 @@
 import type { AlertItem } from 'src/types/home.types'
 import type { HomeMockScenario, HomeSlotsResponse, MealSlot, SlotMember } from 'src/types/meal-slot'
 import { getNow } from 'src/utils/clock'
+import { markSlotDone } from 'src/utils/slot-updates'
 
 // Datos simulados de GET /api/home/slots y de los avisos ligados a slots.
 // Horas fijas y coherentes entre sí (no offsets relativos a now), aplicadas sobre
@@ -21,6 +22,8 @@ export const HOME_MOCK_SCENARIOS: readonly HomeMockScenario[] = [
   'next_meal_alert',
   'warning_escalates',
   'mixed',
+  'breakfast_unplanned',
+  'brunch_custom',
 ]
 
 export const DEFAULT_HOME_MOCK_SCENARIO: HomeMockScenario = 'in_progress'
@@ -36,11 +39,14 @@ export const MOCK_SCENARIO_CLOCK: Record<HomeMockScenario, string> = {
   next_meal_alert: '13:20',
   warning_escalates: '13:20',
   mixed: '13:20',
+  breakfast_unplanned: '07:30',
+  brunch_custom: '10:45',
 }
 
 export const MOCK_SLOT_IDS = {
   breakfast: 'slot-breakfast',
   lunch: 'slot-lunch',
+  brunch: 'slot-brunch',
   snack: 'slot-afternoon-snack',
   dinner: 'slot-dinner',
 } as const
@@ -159,6 +165,26 @@ export function buildMockSlots(
     ...slot,
   })
 
+  // Comida personalizada de media mañana (solo en brunch_custom)
+  const brunch = (slot: Partial<MealSlot>): MealSlot => ({
+    id: MOCK_SLOT_IDS.brunch,
+    kind: 'custom',
+    label: 'Brunch',
+    targetTime: at('11:00'),
+    status: 'unplanned',
+    members: [],
+    suggestion: null,
+    ...slot,
+  })
+  // Comida planeada que todavía no empieza (para las mañanas)
+  const lunchNotStarted = (): MealSlot => {
+    const copy = lunch({ status: 'planned' })
+    delete copy.startedAt
+    delete copy.progress
+    delete copy.lastUpdatedAt
+    return copy
+  }
+
   // Comida sin planear: sin receta, sin horarios de preparación ni miembros
   const unplanned: Partial<MealSlot> = { status: 'unplanned', members: [] }
   const withoutPlan = (slot: MealSlot): MealSlot => {
@@ -269,6 +295,54 @@ export function buildMockSlots(
               readyToCook: true,
             },
           }),
+        ],
+      }
+
+    // 7:30 am: el desayuno (8:00) sin planear, con "La de siempre"; la comida
+    // planeada sin empezar → el carrusel arranca en el desayuno
+    case 'breakfast_unplanned':
+      return {
+        date,
+        slots: [
+          withoutPlan(
+            breakfast({
+              ...unplanned,
+              suggestion: {
+                recipeId: 'r-03',
+                name: 'Huevos a la mexicana',
+                estimatedTime: 15,
+                source: 'most_cooked',
+                readyToCook: true,
+              },
+            }),
+          ),
+          lunchNotStarted(),
+          snack({}),
+          dinner({}),
+        ],
+      }
+
+    // 10:45 am: desayuno hecho; Brunch (11:00, personalizado) sin planear con una
+    // receta de un paso que se puede hacer con lo que hay (recipe-3 de "Mis recetas")
+    case 'brunch_custom':
+      return {
+        date,
+        slots: [
+          breakfast({}),
+          brunch({
+            suggestion: {
+              recipeId: 'recipe-3',
+              name: 'Yogurt con granola',
+              estimatedTime: 5,
+              source: 'unassigned_ingredients',
+              readyToCook: true,
+              keyIngredients: ['granola', 'yogurt'],
+              stepCount: 1,
+            },
+          }),
+          lunchNotStarted(),
+          snack({}),
+          dinner({}),
         ],
       }
 
@@ -450,9 +524,40 @@ export function buildMockAlerts(
 
     case 'unplanned':
     case 'stale':
+    case 'breakfast_unplanned':
+    case 'brunch_custom':
       return [jicama]
 
     case 'all_done':
       return [jicama, breakfastLeftovers]
   }
+}
+
+// --- Estado en memoria de PATCH /api/home/slots/:id (solo mocks) -----------
+// Las comidas marcadas como hechas se guardan por día; el siguiente GET las
+// devuelve como done. Se reinicia al recargar la página.
+
+const doneSlots = new Set<string>()
+const doneKey = (date: string, slotId: string): string => `${date}|${slotId}`
+
+export function applyMockSlotUpdates(response: HomeSlotsResponse): HomeSlotsResponse {
+  return {
+    ...response,
+    slots: response.slots.map((slot) =>
+      doneSlots.has(doneKey(response.date, slot.id)) ? markSlotDone(slot) : slot,
+    ),
+  }
+}
+
+// Marca la comida como hecha. Devuelve el slot actualizado, o null si no existe.
+export function markMockSlotDone(response: HomeSlotsResponse, slotId: string): MealSlot | null {
+  const slot = response.slots.find((s) => s.id === slotId)
+  if (!slot) return null
+  doneSlots.add(doneKey(response.date, slotId))
+  return markSlotDone(slot)
+}
+
+// Solo para tests
+export function resetMockSlotUpdates(): void {
+  doneSlots.clear()
 }

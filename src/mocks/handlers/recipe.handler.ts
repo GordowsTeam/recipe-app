@@ -72,6 +72,45 @@ export const mockMyRecipes: Recipe[] = [
     isSaved: true,
     isFavorite: true,
   },
+  // Receta de un paso: la sugerencia del Brunch en el escenario brunch_custom
+  // del Home apunta a este id (src/mocks/home-slots.mock.ts)
+  {
+    id: 'recipe-3',
+    name: 'Yogurt con granola',
+    images: [{ url: 'https://picsum.photos/seed/granola/400/300', main: true }],
+    ingredients: [
+      {
+        text: '1 taza de yogurt natural',
+        quantity: 1,
+        measure: 'taza',
+        weight: 245,
+        food: 'yogurt',
+        foodCategory: 0,
+        foodCategoryId: '',
+        image: '',
+      },
+      {
+        text: '1/2 taza de granola',
+        quantity: 0.5,
+        measure: 'taza',
+        weight: 60,
+        food: 'granola',
+        foodCategory: 0,
+        foodCategoryId: '',
+        image: '',
+      },
+    ],
+    missingIngredients: [],
+    calories: 320,
+    totalTime: 5,
+    cuisinTypes: [],
+    mealTypes: [],
+    directions: [{ step: '1', image: '', instructionText: 'Mezclar al gusto.' }],
+    recipeSourceType: '5',
+    description: 'Para media mañana, sin cocinar.',
+    isSaved: true,
+    isFavorite: false,
+  },
 ]
 
 // Estado mutable en memoria: permite que altas/bajas persistan mientras

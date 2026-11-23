@@ -13,3 +13,9 @@ export function formatTime(iso: string): string {
       (_match: string, period: string) => ` ${period.toLowerCase()}m`,
     )
 }
+
+// ["granola", "yogurt", "fresas"] → "granola, yogurt y fresas"
+export function formatList(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? ''
+  return `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`
+}

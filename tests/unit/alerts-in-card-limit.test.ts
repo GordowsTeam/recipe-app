@@ -45,6 +45,7 @@ vi.mock('src/composables/useHomeData', () => ({
     isError: ref(false),
     refetch: vi.fn(),
   }),
+  useMarkSlotEaten: () => ({ mutate: vi.fn(), isError: ref(false) }),
 }))
 vi.mock('src/composables/useNow', () => ({ useNow: () => ref(NOW) }))
 

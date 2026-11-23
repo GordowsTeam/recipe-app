@@ -1,9 +1,12 @@
-import { useQuery } from '@tanstack/vue-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import type { HomeSlotsResponse } from 'src/types/meal-slot'
+import { markSlotEaten } from 'src/utils/slot-updates'
 import {
   fetchHomeAlerts,
   fetchHomeGreeting,
   fetchHomeSlots,
   fetchHouseMembers,
+  updateHomeSlotStatus,
 } from 'src/services/home.service'
 import { isEnabled, useFeatureFlags } from 'src/composables/useFeatureFlags'
 
@@ -31,9 +34,11 @@ export function useHomeAlerts() {
 
 // Comidas de hoy (carrusel), flag home.mealSlots. Los slots no traen avisos:
 // esos siguen viniendo de useHomeAlerts() (misma caché).
+export const HOME_SLOTS_KEY = ['home', 'slots'] as const
+
 export function useHomeSlots() {
   return useQuery({
-    queryKey: ['home', 'slots'],
+    queryKey: HOME_SLOTS_KEY,
     queryFn: fetchHomeSlots,
     staleTime: STALE_TIME,
     enabled: isEnabled(useFeatureFlags().home.mealSlots),
@@ -46,5 +51,25 @@ export function useHouseMembers() {
     queryFn: fetchHouseMembers,
     staleTime: STALE_TIME,
     enabled: isEnabled(useFeatureFlags().home.houseMembers),
+  })
+}
+
+// "Ya lo comí": PATCH /api/home/slots/:id { status: 'done' } con actualización
+// optimista. Si el PATCH falla se restaura el cache anterior y el error queda en
+// la mutación (la pantalla lo muestra); nunca se da por guardado.
+export function useMarkSlotEaten() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (slotId: string) => updateHomeSlotStatus(slotId, { status: 'done' }),
+    onMutate: async (slotId: string) => {
+      await queryClient.cancelQueries({ queryKey: HOME_SLOTS_KEY })
+      const previous = queryClient.getQueryData<HomeSlotsResponse>(HOME_SLOTS_KEY)
+      if (previous) queryClient.setQueryData(HOME_SLOTS_KEY, markSlotEaten(previous, slotId))
+      return { previous }
+    },
+    onError: (_error, _slotId, context) => {
+      if (context?.previous) queryClient.setQueryData(HOME_SLOTS_KEY, context.previous)
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: HOME_SLOTS_KEY }),
   })
 }

@@ -80,7 +80,7 @@ Ahora:
 ### 2.6 Hora simulada (solo test)
 
 - **Para qué:** ver cómo se comporta el Home en distintos momentos del día sin esperar a que lleguen.
-- **Cómo se usa:** DevPanel (⚙) → sección **Hora de la app**. Eliges fecha y hora (con el selector nativo del celular) o tocas un atajo (07:30, 14:00, 20:00, 23:30). **Congelada** deja la hora fija; **Corriendo** parte de esa hora y avanza. **Hora real** borra el override. Se aplica al instante, sin recargar. Con MSW activo, **Usar hora sugerida** pone la hora a la que el escenario de `?scenario=...` se ve como lo describe.
+- **Cómo se usa:** DevPanel (⚙) → sección **Hora de la app**. Eliges fecha y hora (con el selector nativo del celular) o tocas un atajo (07:30, 14:00, 20:00, 23:30). **Congelada** deja la hora fija; **Corriendo** parte de esa hora y avanza. **Hora real** borra el override. Se aplica al instante, sin recargar. Con MSW activo, **Usar hora sugerida** pone la hora a la que el escenario de `?scenario=...` se ve como lo describe. No hay selector de escenarios en el panel: se elige por URL. Por ejemplo, `/spa/?scenario=breakfast_unplanned` (desayuno sin planear, 07:30) o `/spa/?scenario=brunch_custom` (Brunch personalizado con "Ya lo comí", 10:45).
 - Mientras hay hora simulada, el Home muestra la etiqueta *"Hora simulada · 14:00 · congelada"* abajo a la izquierda. Al tocarla se abre el panel en esa sección.
 - **Dónde vive:** `src/utils/clock.ts` → `getNow()` es la única función que lee la hora. `useNow()`, los mocks y los handlers MSW la usan; las reglas puras siguen recibiendo `now` por parámetro.
 - **Clave de localStorage:** `numa-test-clock` → `{ mode: 'frozen' | 'running', iso: 'YYYY-MM-DDTHH:MM' (hora local), offsetMs?: number }`. Se guarda aparte de `numa-test-overrides`. Si el valor es inválido se ignora.
@@ -245,6 +245,39 @@ Para cada sección, en orden:
 6. **Limpieza** (cuando la sección lleve un tiempo estable): borrar su mock del handler. Cuando ya no quede ningún `useMock: true`, MSW deja de arrancar solo.
 
 El código de mocks nunca corre en staging/producción, así que convivir con él mientras se migra no tiene riesgo para usuarios.
+
+### 6.1 Propuesta para Alberto: "Ya lo comí", `keyIngredients` y `stepCount`
+
+> Estado: **propuesta**. El front ya lo usa contra mocks (escenarios `breakfast_unplanned` y `brunch_custom`). Nada de esto existe en el back todavía.
+
+**Campos opcionales nuevos en `SlotSuggestion`** (`GET /api/home/slots`, `src/types/meal-slot.ts`). Si no vienen, la tarjeta se ve como antes.
+
+| Campo | Tipo | Qué es | Qué hace el front |
+|---|---|---|---|
+| `source` | `+ 'most_cooked'` | La receta que más se ha cocinado para esa comida | Etiqueta "La de siempre" |
+| `keyIngredients` | `string[]?` | Ingredientes **principales de la receta sugerida** (no todo el inventario) | Con `readyToCook: true`: "Tienes granola y yogurt" |
+| `stepCount` | `number?` | Número de pasos de la receta | Con `stepCount <= QUICK_RECIPE_MAX_STEPS` (hoy 1, en `src/config/meal-slots.ts`) la acción principal es **"Ya lo comí"**, sin "en preparación" ni avance |
+
+Etiquetas de `source` en la tarjeta: `favorite` → "Tu favorita", `unassigned_ingredients` → "Con lo que tienes", `popular` → "Popular", `most_cooked` → "La de siempre".
+
+**Endpoint nuevo: `PATCH /api/home/slots/:id`**
+
+```http
+PATCH /api/home/slots/slot-brunch
+Content-Type: application/json
+
+{ "status": "done" }
+```
+
+- **200**: devuelve el `MealSlot` actualizado. `status: 'done'`, `recipe` = la receta de la sugerencia si no tenía, `suggestion: null`.
+- **400** si `status` no es `"done"` (hoy es lo único que se puede cambiar). **404** si la comida no existe.
+- El siguiente `GET /api/home/slots` debe devolver la comida como `done`.
+- Front: `useMarkSlotEaten()` (`src/composables/useHomeData.ts`) hace actualización optimista del cache `['home','slots']` con `markSlotEaten()` (`src/utils/slot-updates.ts`). Si el PATCH falla, restaura el cache y muestra "No pudimos guardar que ya comiste. Intenta de nuevo." Nunca da por guardado algo que no se guardó.
+- Mock: el handler MSW respeta `mockOrPassthrough` (flag `home.mealSlots`). Guarda en memoria las comidas hechas, por día, hasta recargar la página.
+
+**Pregunta abierta para Alberto: `mealTypes` de las recetas.** Hoy `Recipe.mealTypes` guarda etiquetas en español para mostrar (`'Comida'`, `'Botana'`). Propuesta: guardar **claves estables** (`breakfast`, `lunch`, `dinner`, `snack`, `dessert`) y que la etiqueta la resuelva el front. Mientras no se decida, "Yogurt con granola" va con `mealTypes: []` y no se cambian las etiquetas existentes.
+
+**Recetas de los mocks del Home que no existen en "Mis recetas"** (sin corregir todavía): `r-03` (Huevos a la mexicana), `r-07` (Sopa de fideo), `r-12` (Chilaquiles verdes), `r-22` (Caldo de res), `r-31` (Enchiladas poblanas; en "Mis recetas" existe como `recipe-1`), `r-48` (Tostadas de tinga), `r-55` (Calabacitas a la mexicana), `r-61` (Molletes con pico de gallo). La única que sí existe es `recipe-3` (Yogurt con granola, el Brunch).
 
 ---
 

@@ -1,9 +1,14 @@
-import { http, HttpResponse, passthrough, type JsonBodyType } from 'msw'
+import { http, HttpResponse, passthrough, type HttpResponseResolver, type JsonBodyType } from 'msw'
 import type { TestFlag } from 'src/types/feature-flags'
 import type { AlertItem, HomeGreeting, HouseMember } from 'src/types/home.types'
 import { isEnabled, useFeatureFlags, useMock } from 'src/composables/useFeatureFlags'
 import { HOME_ENDPOINTS } from 'src/services/home.service'
-import { buildMockAlerts, buildMockSlots } from 'src/mocks/home-slots.mock'
+import {
+  applyMockSlotUpdates,
+  buildMockAlerts,
+  buildMockSlots,
+  markMockSlotDone,
+} from 'src/mocks/home-slots.mock'
 import { activeMockScenario } from 'src/mocks/scenario'
 import { getNow } from 'src/utils/clock'
 
@@ -61,12 +66,39 @@ export const mockHouseMembers: HouseMember[] = [
 type HomeFlagKey = 'welcomeMessage' | 'alerts' | 'mealSlots' | 'houseMembers'
 
 function mockOrPassthrough<T extends JsonBodyType>(flagKey: HomeFlagKey, data: T | (() => T)) {
-  return () => {
+  return mockOrPassthroughWith(flagKey, () =>
+    HttpResponse.json(typeof data === 'function' ? data() : data),
+  )
+}
+
+// Igual que mockOrPassthrough, para los mocks que leen la petición (PATCH)
+function mockOrPassthroughWith<P extends Record<string, string>>(
+  flagKey: HomeFlagKey,
+  resolver: HttpResponseResolver<P>,
+): HttpResponseResolver<P> {
+  return (info) => {
     const flag: TestFlag | boolean = useFeatureFlags().home[flagKey]
     if (!useMock(flag)) return passthrough()
-    return HttpResponse.json(typeof data === 'function' ? data() : data)
+    return resolver(info)
   }
 }
+
+const mockSlots = () => applyMockSlotUpdates(buildMockSlots(mockScenario(), getNow()))
+
+// PATCH /api/home/slots/:id con { status: 'done' }: lo guarda en memoria para
+// que el siguiente GET devuelva la comida como hecha.
+const patchMockSlot = mockOrPassthroughWith<{ id: string }>(
+  'mealSlots',
+  async ({ request, params }) => {
+    const body = (await request.json().catch(() => null)) as { status?: unknown } | null
+    if (body?.status !== 'done') {
+      return HttpResponse.json({ message: 'status debe ser "done"' }, { status: 400 })
+    }
+    const updated = markMockSlotDone(mockSlots(), params.id)
+    if (!updated) return HttpResponse.json({ message: 'Comida no encontrada' }, { status: 404 })
+    return HttpResponse.json(updated)
+  },
+)
 
 // Escenario por URL (?scenario=...), si no el de siempre (ver src/mocks/scenario.ts)
 const mockScenario = activeMockScenario
@@ -83,9 +115,7 @@ function mockAlerts(): AlertItem[] {
 export const homeHandlers = [
   http.get(HOME_ENDPOINTS.greeting, mockOrPassthrough('welcomeMessage', mockHomeGreeting)),
   http.get(HOME_ENDPOINTS.alerts, mockOrPassthrough('alerts', mockAlerts)),
-  http.get(
-    HOME_ENDPOINTS.slots,
-    mockOrPassthrough('mealSlots', () => buildMockSlots(mockScenario(), getNow())),
-  ),
+  http.get(HOME_ENDPOINTS.slots, mockOrPassthrough('mealSlots', mockSlots)),
+  http.patch(HOME_ENDPOINTS.slot, patchMockSlot),
   http.get(HOME_ENDPOINTS.houseMembers, mockOrPassthrough('houseMembers', mockHouseMembers)),
 ]

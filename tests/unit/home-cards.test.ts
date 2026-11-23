@@ -78,7 +78,7 @@ describe('MealSlotHero', () => {
       'unplanned',
     )
     const text = wrapper.text()
-    expect(text).toContain('Tus favoritas')
+    expect(text).toContain('Tu favorita')
     expect(text).toContain('Sopa de fideo')
     expect(text).toContain('25 min')
     expect(text).toContain('Usar esta sugerencia')
@@ -286,6 +286,7 @@ describe('HomeAlertsCompact', () => {
 
 // --- HomeSlotsSection: con las queries simuladas ---------------------------
 
+const markEatenState = { mutate: vi.fn(), isError: ref(false) }
 const slotsState = {
   data: ref<HomeSlotsResponse | undefined>(undefined),
   isLoading: ref(false),
@@ -302,6 +303,7 @@ const alertsState = {
 vi.mock('src/composables/useHomeData', () => ({
   useHomeSlots: () => slotsState,
   useHomeAlerts: () => alertsState,
+  useMarkSlotEaten: () => markEatenState,
 }))
 const nowState = ref(NOW)
 vi.mock('src/composables/useNow', () => ({ useNow: () => nowState }))

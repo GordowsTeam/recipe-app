@@ -47,6 +47,9 @@
               <i class="ti ti-clock" aria-hidden="true" />
               {{ mealSlot.suggestion.estimatedTime }} min
             </div>
+            <div v-if="haveText" class="meal-hero__have">
+              <i class="ti ti-check" aria-hidden="true" /> {{ haveText }}
+            </div>
           </div>
         </template>
 
@@ -115,7 +118,7 @@
           dense
           color="primary"
           class="meal-hero__more"
-          label="Ver otras opciones"
+          :label="moreLabel"
           :tabindex="active ? 0 : -1"
           @click="$emit('more-options')"
         />
@@ -128,7 +131,8 @@
 import { computed } from 'vue'
 import type { SlotAlertSummary } from 'src/types/home.types'
 import type { MealSlot, SlotAction, SlotDisplayState, SuggestionSource } from 'src/types/meal-slot'
-import { formatTime } from 'src/utils/format'
+import { formatList, formatTime } from 'src/utils/format'
+import { isQuickSuggestion } from 'src/utils/slot-updates'
 import SlotStatusChip from 'src/components/home/SlotStatusChip.vue'
 import SlotAlertBadge from 'src/components/home/SlotAlertBadge.vue'
 import SlotProgress from 'src/components/home/SlotProgress.vue'
@@ -157,10 +161,25 @@ defineEmits<{
 }>()
 
 const SOURCE_LABEL: Record<SuggestionSource, string> = {
-  favorite: 'Tus favoritas',
-  unassigned_ingredients: 'Usa lo que tienes',
+  favorite: 'Tu favorita',
+  unassigned_ingredients: 'Con lo que tienes',
   popular: 'Popular',
+  most_cooked: 'La de siempre',
 }
+
+// "Tienes granola y yogurt": solo si la receta se puede hacer ya
+const haveText = computed(() => {
+  const suggestion = props.mealSlot.suggestion
+  if (!suggestion?.readyToCook || !suggestion.keyIngredients?.length) return null
+  return `Tienes ${formatList(suggestion.keyIngredients)}`
+})
+
+// Sugerencia armada con lo que hay → la alternativa es una favorita
+const moreLabel = computed(() =>
+  props.mealSlot.suggestion?.source === 'unassigned_ingredients' && haveText.value
+    ? 'Ver una de mis favoritas'
+    : 'Ver otras opciones',
+)
 
 const title = computed(() => `${props.mealSlot.label} · ${formatTime(props.mealSlot.targetTime)}`)
 const startBy = computed(() => (props.mealSlot.startBy ? formatTime(props.mealSlot.startBy) : null))
@@ -177,9 +196,11 @@ const minutesLate = computed(() => {
 const cta = computed<{ label: string; action: SlotAction }>(() => {
   switch (props.displayState) {
     case 'unplanned':
-      return props.mealSlot.suggestion
-        ? { label: 'Usar esta sugerencia', action: 'use-suggestion' }
-        : { label: 'Elegir comida', action: 'choose' }
+      if (!props.mealSlot.suggestion) return { label: 'Elegir comida', action: 'choose' }
+      // Receta de uno o cero pasos: se come, no se prepara (sin "en preparación")
+      return isQuickSuggestion(props.mealSlot)
+        ? { label: 'Ya lo comí', action: 'mark-eaten' }
+        : { label: 'Usar esta sugerencia', action: 'use-suggestion' }
     case 'in_progress':
     case 'delayed_end':
       return { label: 'Continuar', action: 'continue' }
@@ -324,6 +345,15 @@ const cta = computed<{ label: string; action: SlotAction }>(() => {
   font-size: 12px;
   font-weight: 600;
   line-height: 20px;
+}
+
+.meal-hero__have {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-success);
 }
 
 .meal-hero__suggestion-name {

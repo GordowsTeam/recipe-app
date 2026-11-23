@@ -36,6 +36,11 @@
           @action="onAction"
           @more-options="(slot) => openSlot(slot)"
         />
+        <!-- "Ya lo comí" no se guardó: el cache ya volvió al estado anterior -->
+        <div v-if="markEaten.isError.value" class="home-slots__save-error" role="alert">
+          <i class="ti ti-alert-circle" aria-hidden="true" />
+          No pudimos guardar que ya comiste. Intenta de nuevo.
+        </div>
         <!-- Sin comida accionable hoy -->
         <q-card v-else flat bordered class="home-slots__done">
           <q-card-section>
@@ -70,7 +75,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import type { AlertItem, SlotAlertSummary, StripItem } from 'src/types/home.types'
 import type { MealSlot, SlotAction } from 'src/types/meal-slot'
-import { useHomeAlerts, useHomeSlots } from 'src/composables/useHomeData'
+import { useHomeAlerts, useHomeSlots, useMarkSlotEaten } from 'src/composables/useHomeData'
 import { isEnabled, isPageEnabled, useFeatureFlags } from 'src/composables/useFeatureFlags'
 import { useNow } from 'src/composables/useNow'
 import { carouselSlots, deriveSlotDisplayState } from 'src/utils/meal-slots'
@@ -97,6 +102,7 @@ const showWeek = isPageEnabled('week')
 
 const slotsQuery = useHomeSlots()
 const alertsQuery = useHomeAlerts()
+const markEaten = useMarkSlotEaten()
 const now = useNow()
 
 const slots = computed<MealSlot[]>(() => slotsQuery.data.value?.slots ?? [])
@@ -138,9 +144,14 @@ function openSlot(slot: MealSlot, focus?: 'alerts'): void {
   })
 }
 
-// Los CTA todavía no tienen lógica: emiten y navegan al placeholder
+// "Ya lo comí" guarda la comida como hecha y se queda en el Home (la tarjeta sale
+// del carrusel). Los demás CTA todavía no tienen lógica: emiten y navegan al placeholder.
 function onAction(slot: MealSlot, action: SlotAction): void {
   emit('action', slot, action)
+  if (action === 'mark-eaten') {
+    markEaten.mutate(slot.id)
+    return
+  }
   openSlot(slot)
 }
 
@@ -201,5 +212,16 @@ function onSelectStripItem(item: StripItem): void {
 
 .home-slots__link:hover {
   text-decoration: underline;
+}
+
+.home-slots__save-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--numa-alert-critical-bg);
+  color: var(--numa-alert-critical-text);
+  font-size: 14px;
 }
 </style>

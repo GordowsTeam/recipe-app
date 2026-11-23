@@ -199,7 +199,9 @@ describe('buildMockSlots', () => {
     for (const scenario of HOME_MOCK_SCENARIOS) {
       const { slots } = buildMockSlots(scenario, NOW)
       expect(slots.filter((s) => s.kind === 'base')).toHaveLength(3)
-      expect(slots.find((s) => s.kind === 'custom')?.label).toBe('Lonche de media tarde')
+      expect(slots.some((s) => s.kind === 'custom' && s.label === 'Lonche de media tarde')).toBe(
+        true,
+      )
     }
   })
   it('solo guarda estados persistidos', () => {
@@ -229,10 +231,12 @@ describe('buildMockSlots', () => {
       expect([lunchAt(now).getHours(), lunchAt(now).getMinutes()]).toEqual([14, 0])
     }
   })
-  it('cubre las tres fuentes de sugerencia y el stack de 4 miembros', () => {
+  it('cubre las cuatro fuentes de sugerencia y el stack de 4 miembros', () => {
     const all = HOME_MOCK_SCENARIOS.flatMap((scenario) => buildMockSlots(scenario, NOW).slots)
     const sources = new Set(all.map((s) => s.suggestion?.source).filter(Boolean))
-    expect(sources).toEqual(new Set(['favorite', 'unassigned_ingredients', 'popular']))
+    expect(sources).toEqual(
+      new Set(['favorite', 'unassigned_ingredients', 'popular', 'most_cooked']),
+    )
     expect(all.some((s) => s.members.length === 4)).toBe(true)
     expect(all.some((s) => s.status === 'unplanned' && s.members.length === 0)).toBe(true)
   })
