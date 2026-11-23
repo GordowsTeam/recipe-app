@@ -80,7 +80,13 @@ jobs:
       - name: unit tests
         run: npm run test:unit
       - name: compile dist
+        # VITE_ENV explícito: main → production; cualquier otra rama → staging.
+        # Nunca test en un deploy (mocks y DevPanel no deben llegar a S3).
+        env:
+          VITE_ENV: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
         run: npm run build
+      - name: verify dist has no test code
+        run: node scripts/check-dist.mjs dist/spa
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v3
         with:

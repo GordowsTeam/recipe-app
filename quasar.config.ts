@@ -3,6 +3,29 @@
 
 import { defineConfig } from '#q-app/wrappers'
 import { fileURLToPath } from 'node:url'
+import { rmSync } from 'node:fs'
+import { resolve } from 'node:path'
+import type { Plugin } from 'vite'
+
+// public/mockServiceWorker.js solo sirve con mocks (VITE_ENV=test). Vite copia
+// public/ completo al build, así que fuera de test se borra del resultado al
+// terminar (el archivo sigue en el repo). config.env ya trae VITE_ENV resuelto:
+// variable del shell (CI) > .env.[mode].local > .env.[mode] > .env.local > .env.
+function dropMockServiceWorker(): Plugin {
+  let target = ''
+  let keep = false
+  return {
+    name: 'numa:drop-mock-service-worker',
+    apply: 'build',
+    configResolved(config) {
+      keep = config.env.VITE_ENV === 'test'
+      target = resolve(config.root, config.build.outDir, 'mockServiceWorker.js')
+    },
+    closeBundle() {
+      if (!keep) rmSync(target, { force: true })
+    },
+  }
+}
 
 export default defineConfig((ctx) => {
   return {
@@ -61,7 +84,9 @@ export default defineConfig((ctx) => {
       // polyfillModulePreload: true,
       // distDir
 
-      // extendViteConf (viteConf) {},
+      extendViteConf(viteConf) {
+        viteConf.plugins = [...(viteConf.plugins ?? []), dropMockServiceWorker()]
+      },
       // viteVuePluginOptions: {},
 
       vitePlugins: [

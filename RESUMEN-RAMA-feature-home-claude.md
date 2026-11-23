@@ -126,6 +126,43 @@ Estado actual de los flags:
 
 ---
 
+## 3.1 Cómo se activan los mocks
+
+Los mocks (MSW) y el DevPanel existen **solo** si `VITE_ENV=test`. La app lee `import.meta.env.VITE_ENV`, que resuelve **Vite** (no Quasar). Quasar le pasa `mode: development` con `quasar dev` y `mode: production` con `quasar build`.
+
+**Archivos `.env` y prioridad** (gana el de arriba):
+
+| Fuente | Versionado | Para qué |
+|---|---|---|
+| Variable del shell / `env:` del workflow | — | CI: `VITE_ENV=staging` o `production` explícito en el paso de build |
+| `.env.development.local` / `.env.production.local` | ❌ (ignorado) | Forzar otro ambiente en tu máquina |
+| `.env.development` | ✅ | `VITE_ENV=test` → `quasar dev` arranca con mocks al clonar |
+| `.env.production` | ✅ | `VITE_ENV=production` → un `quasar build` local sale como producción |
+| `.env.local` | ❌ (ignorado) | Valores personales. **No** sobrescribe `VITE_ENV` (los archivos por modo le ganan) |
+| `.env` | ❌ (ignorado) | URL de la API y Cognito (secretos) |
+
+`.env.test` lo usa Vitest (modo `test`). `.env.staging` hoy no lo carga nada: staging se define con la variable del workflow.
+
+**Qué hace cada ambiente:**
+
+- **test**: carga `flags.testing.ts` y los overrides del DevPanel. MSW arranca solo si algún flag tiene `useMock: true`. Incluye `mockServiceWorker.js` y el DevPanel.
+- **staging / production**: sus flags fijos, sin mocks. El build elimina las ramas de test. El plugin `numa:drop-mock-service-worker` (`quasar.config.ts`) borra `mockServiceWorker.js` del resultado (sigue en `public/`). `scripts/check-dist.mjs` hace fallar el deploy si el build trae `DevPanel`, `numa-test-overrides`, `numa-test-clock` o `mockServiceWorker.js`.
+- **Valor desconocido o ausente**: se usa la configuración de producción y se avisa en consola.
+
+**Aviso en consola** (uno por carga, `src/utils/app-env.ts`):
+
+- `[Numa] Mocks activos para: home.mealSlots, …` o `[Numa] Mocks desactivados: ningún flag con useMock` (test)
+- `[Numa] Entorno staging: mocks no disponibles` (staging/producción)
+- `console.warn`: `[Numa] VITE_ENV="local" no es un entorno conocido: se usa la configuración de producción …`
+
+**Si no cargan los mocks:**
+
+1. Abre la consola. Si dice `Entorno production` o muestra el warn, `VITE_ENV` no llegó como `test`. Revisa que exista `.env.development`, que no lo sobrescriba un `.env.development.local` ni una variable `VITE_ENV` en tu terminal, y reinicia `quasar dev` (los `.env` solo se leen al arrancar).
+2. Si dice `Mocks desactivados`, ningún flag tiene `useMock: true`: actívalo en el DevPanel o en `flags.testing.ts`.
+3. Si dice `Mocks activos` pero las peticiones van a la red: en DevTools → Application → Service Workers revisa que `mockServiceWorker.js` esté activo bajo `/spa/`. Prueba con *Unregister* y recarga.
+
+---
+
 ## 4. Cómo cambiar los flags manualmente
 
 ### 4.1 Cambio rápido, solo en mi navegador (test)
@@ -213,7 +250,10 @@ El código de mocks nunca corre en staging/producción, así que convivir con é
 
 ## 7. Pendientes y riesgos detectados
 
-### 7.1 `VITE_ENV` no llega a los builds desplegados ⚠️ (bloqueante para staging)
+### 7.1 `VITE_ENV` no llega a los builds desplegados ✅ resuelto
+
+> Resuelto: `deploys3.yml` y `build-apk.yml` definen `VITE_ENV` en el paso de build (main → `production`, otras ramas → `staging`) y verifican el resultado con `scripts/check-dist.mjs`. Desarrollo usa `.env.development` (versionado). Ver §3.1. Pendiente: confirmar que `release/test` deba desplegarse como `staging` y no como `test`. El análisis original queda abajo como historial (la causa real era que Vite solo carga `.env.[development|production]`).
+
 - Quasar (app-vite 2.0.8) solo carga `.env`, `.env.local`, `.env.dev|prod`, `.env.local.dev|prod`, `.env.<modo>` (spa, capacitor…). **No** carga `.env.test`, `.env.staging` ni `.env.production`.
 - En local funciona porque tu `.env.local` (no versionado) tiene `VITE_ENV=test`.
 - El workflow `deploys3.yml` crea el `.env` sin `VITE_ENV` → **cualquier deploy (incluido `release/test`) usa los flags de producción**.

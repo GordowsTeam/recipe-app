@@ -97,8 +97,15 @@ jobs:
         working-directory: src-capacitor/android
 
       - name: Add Capacitor Android
+        # VITE_ENV explícito: main → production; cualquier otra rama → staging.
+        env:
+          VITE_ENV: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
         run: |
           quasar build -m capacitor -T android
+
+      - name: Verify web assets have no test code
+        # Capacitor empaqueta la web desde src-capacitor/www
+        run: node scripts/check-dist.mjs src-capacitor/www
 
       - name: Build Debug or Release APK
         working-directory: src-capacitor/android
