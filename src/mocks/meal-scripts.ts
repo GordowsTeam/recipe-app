@@ -284,6 +284,9 @@ const pair = (): ScriptMember[] => [
 ]
 
 // --- Los 13 guiones ----------------------------------------------------------
+// Regla: un aviso sobre una persona nunca se refiere al usuario actual (Cass,
+// isCurrentUser en los mocks): habla de otro miembro de la casa. La verifica
+// tests/unit/meal-scripts.test.ts.
 
 export const MEAL_SCRIPTS: Record<MealScriptId, MealScriptFn> = {
   // Sin receta, con la sugerencia de su comida
@@ -331,11 +334,11 @@ export const MEAL_SCRIPTS: Record<MealScriptId, MealScriptFn> = {
           dueAt: -40,
         },
         {
-          key: 'cass-late',
+          key: 'helper-late',
           type: 'info',
           severity: 'info',
-          title: 'Cass no ha llegado',
-          subtitle: 'Tiene pasos asignados',
+          title: 'Alejandra no ha llegado',
+          subtitle: 'Iba a ayudar a cocinar',
           visibleFrom: -90,
         },
       ],

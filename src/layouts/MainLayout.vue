@@ -68,6 +68,7 @@ import SidebarNav from 'src/components/common/SidebarNav.vue'
 import { accountNavItems, mainNavItems } from 'src/config/navigation'
 import { isPageEnabled } from 'src/composables/useFeatureFlags'
 import { useHomeGreeting } from 'src/composables/useHomeData'
+import { isMockAuthActive, mockSessionUser, setMockAuth } from 'src/utils/test-auth'
 
 const router = useRouter()
 
@@ -84,11 +85,15 @@ const navItems = mainNavItems.filter((item) => isPageEnabled(item.page))
 const accountItems = accountNavItems.filter((item) => isPageEnabled(item.page))
 
 // Usuario del menú: la misma fuente que el saludo del Home (GET /api/home/greeting,
-// misma caché). Sin dato (cargando, error o flag apagado) SidebarNav muestra un
-// placeholder neutro, nunca un nombre inventado.
+// misma caché). En test con sesión simulada, el usuario falso mientras no hay dato.
+// Sin dato (cargando, error o flag apagado) SidebarNav muestra un placeholder
+// neutro, nunca un nombre inventado.
 const greeting = useHomeGreeting()
-const sidebarUser = computed(() => greeting.data.value?.user ?? null)
+const sidebarUser = computed(() => greeting.data.value?.user ?? mockSessionUser())
 const sidebarUserLoading = computed(() => greeting.isLoading.value && !sidebarUser.value)
+
+// Sesión simulada (solo test, src/utils/test-auth.ts): sin Cognito ni token
+const mockAuth = isMockAuthActive()
 
 const clearAuthTokens = (): void => {
   localStorage.removeItem('access_token')
@@ -101,6 +106,12 @@ const clearAuthTokens = (): void => {
 
 const handleLogout = (): void => {
   clearAuthTokens()
+  if (mockAuth) {
+    // Se apaga la sesión simulada sin llamar a Cognito; /login vuelve al flujo normal
+    setMockAuth(false)
+    window.location.assign(router.resolve('/login').href)
+    return
+  }
   void router.replace('/login')
   cognitoLogout()
 }
@@ -128,6 +139,8 @@ const IDLE_LIMIT = 15 * 60 * 1000
 
 const resetIdleTimer = () => {
   clearTimeout(idleTimeout)
+  // La sesión simulada no expira por inactividad
+  if (mockAuth) return
   idleTimeout = setTimeout(() => handleLogout(), IDLE_LIMIT)
 }
 

@@ -12,6 +12,7 @@ const FORBIDDEN_STRINGS = [
   'numa-test-overrides',
   'numa-test-clock',
   'numa-test-scenario',
+  'numa-test-auth',
 ]
 const FORBIDDEN_FILES = ['mockServiceWorker.js']
 const TEXT_FILE = /\.(js|mjs|cjs|css|html|json|map|txt|svg|webmanifest)$/i

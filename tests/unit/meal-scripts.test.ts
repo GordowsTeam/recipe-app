@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { SlotDisplayState, SlotStatus } from 'src/types/meal-slot'
 import { CAROUSEL_MAX_SLIDES } from 'src/config/meal-slots'
-import { MEAL_SCRIPT_IDS, type MealScriptId } from 'src/mocks/meal-scripts'
+import { MEAL_SCRIPT_IDS, MEAL_SCRIPTS, type MealScriptId } from 'src/mocks/meal-scripts'
 import {
   atClock,
   buildMockDay,
@@ -175,7 +175,7 @@ describe('detalle de los guiones', () => {
       'Pollo sin comprobar si está descongelado',
       'Verduras sin limpiar',
       'Falta crema: Adrián iba a comprarlo',
-      'Cass no ha llegado',
+      'Alejandra no ha llegado',
     ])
     expect(alerts.every((a) => a.slotId === MOCK_SLOT_IDS.lunch)).toBe(true)
     const missing = alerts.find((a) => a.title.startsWith('Falta'))!
@@ -443,5 +443,28 @@ describe('invariantes (200 combinaciones de guiones y horas, semilla fija)', () 
     const inCards = slides.flatMap((s) => (bySlot[s.id] ?? []).map((a) => a.id))
     const inStrip = strip.filter((item) => item.kind === 'alert').map((item) => item.id)
     expect([...inCards, ...inStrip].sort()).toEqual(alerts.map((a) => a.id).sort())
+  })
+})
+
+// Regla de los guiones: un aviso sobre una persona nunca se refiere al usuario
+// actual (Cass en los mocks). Se revisan todos los avisos, visibles o no.
+describe('ningún aviso habla del usuario actual', () => {
+  const CURRENT_USER = 'Cass'
+  const cases = MEAL_SCRIPT_IDS.flatMap((script) =>
+    [...DAY_MEALS, ...TEMPORARY_MEALS].map((meal) => ({ script, meal })),
+  )
+
+  it.each(cases)('$script en $meal.label', ({ script, meal }) => {
+    const target = atClock(DAY, meal.clock)
+    const { alerts, members } = MEAL_SCRIPTS[script]({ meal, target })
+    const currentNames = new Set([
+      CURRENT_USER,
+      ...members.filter((m) => m.isCurrentUser).map((m) => m.name.split(' ')[0]!),
+    ])
+    for (const alert of alerts) {
+      for (const name of currentNames) {
+        expect(`${alert.title} ${alert.subtitle}`).not.toMatch(new RegExp(`\b${name}\b`))
+      }
+    }
   })
 })

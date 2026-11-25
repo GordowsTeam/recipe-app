@@ -9,20 +9,33 @@
       @click="open = true"
     >
       <i class="ti ti-settings dev-panel__icon" />
-      <q-badge v-if="hasOverrides || clockOverride" floating color="warning" rounded />
+      <q-badge v-if="hasOverrides || clockOverride || mockAuth" floating color="warning" rounded />
     </q-btn>
 
-    <!-- Etiqueta de hora simulada: solo en el Home y con override activo -->
-    <button
-      v-if="clockOverride && route.name === 'home'"
-      type="button"
-      class="dev-clock-tag"
-      :aria-label="`${clockTagText}. Abrir el panel en Hora de la app`"
-      @click="openClockSection"
-    >
-      <i class="ti ti-clock dev-clock-tag__icon" aria-hidden="true" />
-      {{ clockTagText }}
-    </button>
+    <!-- Etiquetas de estado simulado, abajo a la izquierda. La de hora solo en el Home;
+         la de sesión en cualquier página mientras esté activa. -->
+    <div v-if="showClockTag || mockAuth" class="dev-tags">
+      <button
+        v-if="mockAuth"
+        type="button"
+        class="dev-clock-tag"
+        aria-label="Sesión simulada. Abrir el panel en Sesión simulada"
+        @click="openSection('session')"
+      >
+        <i class="ti ti-user-check dev-clock-tag__icon" aria-hidden="true" />
+        Sesión simulada
+      </button>
+      <button
+        v-if="showClockTag"
+        type="button"
+        class="dev-clock-tag"
+        :aria-label="`${clockTagText}. Abrir el panel en Hora de la app`"
+        @click="openSection('clock')"
+      >
+        <i class="ti ti-clock dev-clock-tag__icon" aria-hidden="true" />
+        {{ clockTagText }}
+      </button>
+    </div>
 
     <q-dialog v-model="open" position="right" full-height @show="onDialogShow">
       <q-card class="dev-panel__card column no-wrap">
@@ -151,6 +164,44 @@
 
           <q-separator />
 
+          <!-- SESIÓN SIMULADA: se guarda aparte (numa-test-auth); aplica al recargar -->
+          <section
+            ref="sessionSection"
+            class="dev-clock q-px-md q-py-md"
+            aria-labelledby="dev-session-title"
+          >
+            <div id="dev-session-title" class="text-overline">Sesión simulada</div>
+            <div class="text-caption text-grey-7">
+              <template v-if="mockAuth">
+                Entraste como Cass (owner de la casa) sin Cognito. Las secciones en modo API
+                mostrarán su error: no hay token.
+              </template>
+              <template v-else>
+                Apagada: la app pide Cognito. También se prende con <code>?mockAuth=1</code>.
+              </template>
+            </div>
+            <q-btn
+              unelevated
+              no-caps
+              :color="mockAuth ? 'negative' : 'primary'"
+              class="dev-clock__action full-width"
+              @click="toggleMockAuth"
+            >
+              <i
+                :class="[
+                  'ti',
+                  mockAuth ? 'ti-logout' : 'ti-user-check',
+                  'dev-panel__icon',
+                  'q-mr-xs',
+                ]"
+                aria-hidden="true"
+              />
+              {{ mockAuth ? 'Apagar y recargar' : 'Prender y recargar' }}
+            </q-btn>
+          </section>
+
+          <q-separator />
+
           <!-- Agrupado por vista: cada página con su check y, desplegados, sus features -->
           <q-list dense>
             <template v-for="block in blocks" :key="block.title">
@@ -240,7 +291,7 @@
 <script setup lang="ts">
 import '@tabler/icons-webfont/dist/tabler-icons.min.css'
 import { computed, nextTick, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import type { FeatureSection, PageKey, TestFlags } from 'src/types/feature-flags'
 import {
@@ -260,6 +311,7 @@ import {
   type TestClockMode,
 } from 'src/utils/clock'
 import { mockControls } from 'src/utils/mock-controls'
+import { isMockAuthActive, setMockAuth } from 'src/utils/test-auth'
 import {
   accountNavItems,
   featureSectionPage,
@@ -294,6 +346,7 @@ const dataSourceOptions = [
 
 // Página en la que está el usuario: su grupo aparece desplegado al abrir el panel
 const route = useRoute()
+const router = useRouter()
 const currentPage = typeof route.name === 'string' ? pageForRoute(route.name) : undefined
 
 interface PanelGroup {
@@ -374,7 +427,7 @@ function apply(): void {
 const queryClient = useQueryClient()
 const now = useNow()
 const clockSection = ref<HTMLElement | null>(null)
-let focusClockOnShow = false
+let focusOnShow: 'clock' | 'session' | null = null
 
 const clockOverride = ref(readClockOverride())
 const initialClock = toLocalMinuteIso(
@@ -419,6 +472,8 @@ const clockTagText = computed(() => {
   return `Hora simulada · ${hhmm} · ${override.mode === 'frozen' ? 'congelada' : 'corriendo'}`
 })
 
+const showClockTag = computed(() => clockOverride.value !== null && route.name === 'home')
+
 // Guarda el override y lo aplica sin recargar: useNow() se entera por evento y
 // los mocks se vuelven a pedir para tomar el día de la hora simulada
 function applyClock(): void {
@@ -447,19 +502,37 @@ function useRealClock(): void {
   void queryClient.invalidateQueries()
 }
 
-function openClockSection(): void {
-  focusClockOnShow = true
+// Abre el panel y lleva el foco a la sección de la etiqueta tocada
+function openSection(section: 'clock' | 'session'): void {
+  focusOnShow = section
   open.value = true
 }
 
 function onDialogShow(): void {
-  if (!focusClockOnShow) return
-  focusClockOnShow = false
+  const section = focusOnShow
+  focusOnShow = null
+  if (!section) return
   void nextTick(() => {
+    const target = section === 'clock' ? clockSection.value : sessionSection.value
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    clockSection.value?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' })
-    clockSection.value?.querySelector<HTMLInputElement>('input[type="time"]')?.focus()
+    target?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' })
+    const focusable =
+      section === 'clock'
+        ? target?.querySelector<HTMLInputElement>('input[type="time"]')
+        : target?.querySelector<HTMLButtonElement>('button')
+    focusable?.focus()
   })
+}
+
+// --- Sesión simulada (numa-test-auth, src/utils/test-auth.ts) ---
+// El guard del router lee la sesión al navegar: se recarga en el Home al prenderla
+// y en /login (Cognito) al apagarla.
+const mockAuth = isMockAuthActive()
+const sessionSection = ref<HTMLElement | null>(null)
+
+function toggleMockAuth(): void {
+  setMockAuth(!mockAuth)
+  window.location.assign(router.resolve(mockAuth ? '/login' : '/').href)
 }
 
 function reset(): void {
@@ -492,17 +565,24 @@ function reset(): void {
   max-width: 100vw;
 }
 
-/* Etiqueta discreta a la izquierda del FAB, sobre la barra inferior */
-.dev-clock-tag {
+/* Etiquetas discretas a la izquierda del FAB, sobre la barra inferior */
+.dev-tags {
   position: fixed;
   left: 16px;
   bottom: 96px;
   z-index: 3000;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100vw - 92px); /* no choca con el FAB */
+}
+
+.dev-clock-tag {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   min-height: 32px;
-  max-width: calc(100vw - 92px); /* no choca con el FAB */
+  max-width: 100%;
   padding: 4px 10px;
   border: 0;
   border-radius: 999px;

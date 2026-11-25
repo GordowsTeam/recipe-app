@@ -9,6 +9,7 @@ import {
 import routes from './routes';
 import { isPageEnabled } from 'src/composables/useFeatureFlags';
 import { mainNavItems, pageForRoute } from 'src/config/navigation';
+import { isMockAuthActive } from 'src/utils/test-auth';
 
 interface JwtPayload {
   exp?: number
@@ -78,7 +79,8 @@ export default defineRouter(function (/* { store, ssrContext } */) {
   });
 
   Router.beforeEach((to, from, next) => {
-    const isAuthenticated = hasValidSession()
+    // Sesión simulada (solo test, src/utils/test-auth.ts): no se pasa por Cognito
+    const isAuthenticated = isMockAuthActive() || hasValidSession()
     if (to.path === '/auth/callback') {
       next()
     } else if (to.path === '/login' && isAuthenticated) {
