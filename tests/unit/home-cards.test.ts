@@ -4,13 +4,15 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { AlertItem, SlotAlertSummary, StripItem } from 'src/types/home.types'
-import type { HomeMockScenario, HomeSlotsResponse, MealSlot } from 'src/types/meal-slot'
+import type { HomeSlotsResponse, MealSlot } from 'src/types/meal-slot'
 import {
-  buildMockAlerts,
-  buildMockSlots,
-  HOME_MOCK_SCENARIOS,
+  atClock,
+  buildMockDay,
+  DAY_PRESET_IDS,
+  DAY_PRESETS,
   MOCK_SLOT_IDS,
-  mockScenarioNow,
+  type DayPlan,
+  type DayPresetId,
 } from 'src/mocks/home-slots.mock'
 import MealSlotHero from 'src/components/home/MealSlotHero.vue'
 import MealSlotCarousel from 'src/components/home/MealSlotCarousel.vue'
@@ -323,13 +325,20 @@ function mountSection() {
   return { router, wrapper: mount(HomeSlotsSection, { global: { plugins: [router] } }) }
 }
 
-// Cada escenario se lee a su hora de referencia (MOCK_SCENARIO_CLOCK) en el día de NOW
-function loadScenario(scenario: HomeMockScenario): void {
-  const now = mockScenarioNow(scenario, NOW)
+// Un plan de guiones resuelto a una hora del día de NOW
+function loadPlan(plan: DayPlan, hhmm: string): void {
+  const now = atClock(NOW, hhmm)
   nowState.value = now
-  const response = buildMockSlots(scenario, now)
+  const { response, alerts } = buildMockDay(plan, now)
   slotsState.data.value = response
-  alertsState.data.value = buildMockAlerts(scenario, response.slots, now)
+  alertsState.data.value = alerts
+}
+const loadPreset = (preset: DayPresetId, hhmm?: string): void =>
+  loadPlan(DAY_PRESETS[preset].plan, hhmm ?? DAY_PRESETS[preset].clock)
+
+const stripIds = (wrapper: ReturnType<typeof mountSection>['wrapper']): string[] => {
+  const strip = wrapper.findComponent(HomeAlertsCompact)
+  return strip.exists() ? (strip.props('items') as StripItem[]).map((i) => i.id) : []
 }
 
 describe('HomeSlotsSection', () => {
@@ -340,55 +349,62 @@ describe('HomeSlotsSection', () => {
   })
 
   it('un aviso critical de la comida actual vive en su tarjeta y no en Avisos', () => {
-    loadScenario('critical_alert')
+    loadPreset('dia_rescate') // 12:30
     const { wrapper } = mountSection()
     expect(wrapper.get('.meal-hero__critical').text()).toContain(
-      'Falta comprar crema antes de las 2:00 pm',
+      'Falta comprar crema antes de las 1:20 pm',
     )
-    const strip = wrapper.get('.home-alerts').text()
-    expect(strip).not.toContain('Falta comprar crema')
-    expect(strip).toContain('La jícama lleva 14 días')
+    expect(stripIds(wrapper)).not.toContain(`${MOCK_SLOT_IDS.lunch}:missing`)
   })
 
   it('ningún aviso aparece a la vez en una tarjeta y en Avisos', () => {
-    loadScenario('next_meal_alert')
+    loadPreset('dia_normal', '13:30')
     const { wrapper } = mountSection()
-    expect(wrapper.get('.meal-hero--warning').text()).toContain('Lonche de media tarde')
-    expect(wrapper.get('.home-alerts').text()).not.toContain('Faltan tostadas')
+    expect(wrapper.get('.meal-hero--critical').text()).toContain('Comida')
+    expect(stripIds(wrapper).some((id) => id.startsWith(`${MOCK_SLOT_IDS.lunch}:`))).toBe(false)
   })
 
   it('un slot stale aparece como "{label} sin registrar" en Avisos y no en el carrusel', () => {
-    loadScenario('stale')
+    loadPreset('dia_desordenado') // 13:30: desayuno y brunch sin registrar
     const { wrapper } = mountSection()
     const titles = wrapper.findAll('.meal-hero__title').map((t) => t.text())
-    expect(titles.some((t) => t.startsWith('Desayuno'))).toBe(false)
-    // jícama (warning) + 2 stale = 3 items → 2 visibles + "Ver todos (3)"
-    expect(wrapper.get('.home-alerts').text()).toContain('Ver todos (3)')
+    expect(titles.some((t) => t.startsWith('Desayuno') || t.startsWith('Brunch'))).toBe(false)
+    expect(stripIds(wrapper)).toEqual([
+      `stale-${MOCK_SLOT_IDS.breakfast}`,
+      `stale-${MOCK_SLOT_IDS.brunch}`,
+    ])
+    expect(wrapper.get('.home-alerts').text()).toContain('Brunch sin registrar')
   })
 
-  it('warning_escalates: el warning a menos de 2 h se ve rojo con su caja', () => {
-    loadScenario('warning_escalates')
+  it('un warning a menos de 2 h de su hora límite se ve rojo con su caja', () => {
+    loadPreset('dia_prep', '11:00') // sacar el caldo antes de las 12:30 pm
     const { wrapper } = mountSection()
-    const card = wrapper.get('.meal-hero--critical')
-    expect(card.text()).toContain('Lonche de media tarde')
-    expect(card.get('[role="status"]').text()).toContain('Compra tostadas antes de las 3:00 pm')
+    const card = wrapper.findAll('.meal-hero--critical').find((c) => c.text().includes('Cena'))
+    expect(card?.get('[role="status"]').text()).toContain('Saca el caldo de res del congelador')
   })
 
-  it('mixed: comida en ámbar, lonche en color normal, general y desayuno en Avisos', () => {
-    loadScenario('mixed')
+  it('solo info → color normal; warning lejano → ámbar; stale en Avisos', () => {
+    loadPlan(
+      {
+        [MOCK_SLOT_IDS.brunch]: 'in_progress_shared',
+        [MOCK_SLOT_IDS.dinner]: 'prepared_frozen',
+      },
+      '10:20',
+    )
     const { wrapper } = mountSection()
     const heroes = wrapper.findAll('.meal-hero')
-    expect(heroes[0]?.classes()).toContain('meal-hero--warning')
-    expect(heroes[1]?.classes()).not.toContain('meal-hero--warning')
-    expect(heroes[1]?.classes()).not.toContain('meal-hero--critical')
-    const items = wrapper.getComponent(HomeAlertsCompact).props('items') as StripItem[]
-    expect(items.map((i) => i.id)).toEqual(['alert-jicama', 'alert-breakfast-leftovers'])
+    expect(heroes[0]?.text()).toContain('Brunch')
+    expect(heroes[0]?.classes()).not.toContain('meal-hero--warning')
+    expect(heroes[0]?.classes()).not.toContain('meal-hero--critical')
+    expect(heroes[2]?.text()).toContain('Cena')
+    expect(heroes[2]?.classes()).toContain('meal-hero--warning')
+    expect(stripIds(wrapper)).toEqual([`stale-${MOCK_SLOT_IDS.breakfast}`])
   })
 
-  it.each(HOME_MOCK_SCENARIOS)(
+  it.each(DAY_PRESET_IDS)(
     '%s: cada aviso aparece una sola vez (conteos de tarjetas + Avisos)',
-    (scenario) => {
-      loadScenario(scenario)
+    (preset) => {
+      loadPreset(preset)
       const { wrapper } = mountSection()
       const inCards = wrapper
         .findAll('.slot-alert-badge__pill')
@@ -402,16 +418,16 @@ describe('HomeSlotsSection', () => {
   )
 
   it('con avisos en error las comidas siguen sin avisos', () => {
-    loadScenario('critical_alert')
+    loadPreset('dia_rescate')
     alertsState.isError.value = true
     const { wrapper } = mountSection()
     expect(wrapper.find('.meal-carousel').exists()).toBe(true)
     expect(wrapper.find('.slot-alert-badge').exists()).toBe(false)
-    expect(wrapper.find('.home-alerts').exists()).toBe(false)
+    expect(stripIds(wrapper).filter((id) => !id.startsWith('stale-'))).toEqual([])
   })
 
   it('sin comida accionable muestra "Ya terminaste por hoy"', () => {
-    loadScenario('all_done')
+    loadPreset('dia_normal', '23:30')
     const { wrapper } = mountSection()
     expect(wrapper.find('.meal-carousel').exists()).toBe(false)
     expect(wrapper.text()).toContain('Ya terminaste por hoy')
@@ -425,7 +441,7 @@ describe('HomeSlotsSection', () => {
   })
 
   it('cargando muestra skeleton y oculta Avisos', () => {
-    loadScenario('in_progress')
+    loadPreset('dia_desordenado')
     slotsState.isLoading.value = true
     const { wrapper } = mountSection()
     expect(wrapper.find('[aria-busy="true"]').exists()).toBe(true)
@@ -441,7 +457,7 @@ describe('HomeSlotsSection', () => {
   })
 
   it('el badge navega a meal-detail con ?focus=alerts', async () => {
-    loadScenario('critical_alert')
+    loadPreset('dia_rescate')
     const { wrapper, router } = mountSection()
     await wrapper.get('.slot-alert-badge').trigger('click')
     await flushPromises()
@@ -449,7 +465,7 @@ describe('HomeSlotsSection', () => {
   })
 
   it('el CTA emite su acción y navega al placeholder', async () => {
-    loadScenario('in_progress')
+    loadPreset('dia_normal') // 7:30: desayuno en preparación
     const { wrapper, router } = mountSection()
     await wrapper.get('.meal-hero__cta').trigger('click')
     await flushPromises()

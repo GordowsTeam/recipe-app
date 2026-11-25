@@ -77,16 +77,58 @@ Ahora:
 - `mocks/handlers/recipe.handler.ts` (nuevo): mocks de "Mis recetas" (listar, borrar, crear) con estado en memoria. Usa `*/api/...` porque `src/api/recipe.ts` llama a `VITE_API_URL` (otro origen). ⚠️ Estos handlers **no** consultan flags (ver §7.3).
 - `mocks/browser.ts`: registra ambos grupos de handlers.
 
+#### 2.5.1 Mocks del Home: guiones por comida
+
+Los mocks de `GET /api/home/slots` y de sus avisos ya no son "escenarios" (un día distinto con estados fijos, que producían estados imposibles como un desayuno hecho a las 7:30). Ahora:
+
+- **Día base, igual en todos los presets** (`DAY_MEALS` en `src/mocks/home-slots.mock.ts`): Desayuno 08:00 (base), Brunch 11:00 (personalizada), Comida 14:00 (base), Cena 20:30 (base), sobre el día local de `getNow()`. La única comida temporal es **Lonche 17:30** (`TEMPORARY_MEALS`): existe solo si el plan le asigna un guion (hoy solo `dia_rescate`, para probar 5 comidas con el carrusel limitado a 4).
+- **Guiones** (`src/mocks/meal-scripts.ts`): un guion es una función pura que recibe la comida y su hora **T**, y devuelve la receta planeada, el tiempo estimado, los eventos (`plannedAt`, `startedAt`, `doneAt`, `skippedAt`), los miembros con `assignedSteps` y pasos adelantados, los avisos (`visibleFrom`, `hiddenFrom`, `dueAt`), la sugerencia y la preparación anticipada. **Todas las horas son offsets en minutos respecto a T**; nada es relativo a la hora simulada.
+
+| Guion | Qué pasa (T = hora de la comida) |
+|---|---|
+| `unplanned` (por defecto) | Sin receta, con la sugerencia de su comida: Desayuno "La de siempre", Brunch "Yogurt con granola" (1 paso), Comida "Con lo que tienes", Cena "Tu favorita", Lonche "Popular" |
+| `ready_solo` | 40 min, Cass con todos los pasos. Empieza T-40, hecha T+15 |
+| `ready_shared` | 60 min, pasos entre Cass, Adrián y Alejandra. Empieza T-60, hecha T+15 |
+| `delayed` | 40 min, debía empezar T-40 y nunca empieza. 4 avisos desde T-90 (pollo, verduras, "Falta {ingrediente}: Adrián iba a comprarlo" con dueAt T-40, "Cass no ha llegado") |
+| `missing_ingredient` | "Falta comprar {ingrediente} antes de las {T-40}" desde T-3h, dueAt T-40. El ingrediente no se compra: nunca empieza |
+| `in_progress_solo` | 50 min, una persona. Empieza T-50, hecha T+5 |
+| `in_progress_shared` | 50 min, Cass y Adrián; aviso info "Adrián confirmó que el pollo está descongelado" desde que empieza |
+| `done` | Empieza T-60, hecha T-5 |
+| `ingredient_at_risk` | "La jícama lleva 14 días" desde las 00:00, dueAt T-60. Empieza T-40, hecha T+10 |
+| `skipped_ate_out` | Omitida a T-30 (`skipReason: 'ate_out'`, `outOfHome: { place: 'Fonda' }`); aviso info "Adrián comió fuera; se liberaron los ingredientes" desde T-30 |
+| `prepped_partial` | 40 min; Cass adelantó 2 de 4 pasos la noche anterior a las 21:00 → quedan 20 min. Empieza T-20, hecha T+5. Antes de empezar ya marca 50% |
+| `prepared_fridge` | "Calentar {receta} ({preparada/os} el domingo)" (concuerda con la receta: "Calentar caldo de res (preparado el domingo)"), 1 paso, 10 min, guardada en el refri el domingo anterior. Empieza T-10, hecha T |
+| `prepared_frozen` | Como la anterior pero congelada y **no se descongeló**: "Saca {receta} del congelador" desde T-24h (dueAt T-8h) y, desde T-60, crítico "No se descongeló a tiempo". Nunca empieza |
+
+- **Resolución con la hora** (`resolveMeal(meal, scriptId, now)`, pura):
+  - Un evento posterior a `now` no ocurrió. El estado guardado sale del último evento ocurrido: sin receta → `unplanned`; con receta → `planned`; `startedAt ≤ now` → `in_progress`; `doneAt ≤ now` → `done`; `skippedAt ≤ now` → `skipped`.
+  - `delayed_start`, `delayed_end` y `stale` siguen saliendo de `deriveSlotDisplayState`; no se duplican.
+  - `startBy` = T − tiempo restante; `estimatedEndAt` = inicio + tiempo restante (o T si no empezó). El tiempo restante descuenta los pasos adelantados.
+  - `progress` es lineal entre el inicio y el fin estimado, partiendo de lo adelantado; no se guarda fijo. `doneSteps` de cada miembro avanza igual.
+  - Un aviso existe solo si `visibleFrom ≤ now` (y antes de `hiddenFrom`). Se va cuando la comida queda hecha u omitida, salvo los que hablan de la omisión. La escalada por `dueAt` sigue siendo de `severityOf`.
+  - **"Ya lo comí"**: el PATCH registra `doneAt = getNow()` en memoria (por día y comida). Es un evento más: si la hora simulada vuelve a antes de ese `doneAt`, se ignora.
+- **Presets** (`DAY_PRESETS`): el estado del mock es un **plan `slotId → scriptId`**, no un nombre de escenario. Un preset es solo un plan con hora sugerida. `setMealScript(slotId, scriptId)` (`src/mocks/scenario.ts`) cambia el guion de una comida sin tocar las demás (en memoria, todavía sin UI).
+
+| Preset | Hora sugerida | Desayuno | Brunch | Comida | Lonche | Cena |
+|---|---|---|---|---|---|---|
+| `por_defecto` | 07:30 | unplanned | unplanned | unplanned | — | unplanned |
+| `dia_normal` | 07:30 | ready_shared | unplanned | delayed | — | ready_solo |
+| `dia_desordenado` | 13:30 | unplanned | unplanned | delayed | — | skipped_ate_out |
+| `dia_rescate` | 12:30 | ingredient_at_risk | done | missing_ingredient | ready_solo | prepared_frozen |
+| `dia_prep` | 13:00 | prepared_fridge | unplanned | prepped_partial | — | prepared_frozen |
+
+- **Cómo se elige:** DevPanel → **Día de los mocks** (aplica también su hora sugerida) o `/spa/?scenario=dia_normal`. Se guarda en `numa-test-scenario`.
+
 ### 2.6 Hora simulada (solo test)
 
 - **Para qué:** ver cómo se comporta el Home en distintos momentos del día sin esperar a que lleguen.
-- **Cómo se usa:** DevPanel (⚙) → sección **Hora de la app**. Eliges fecha y hora (con el selector nativo del celular) o tocas un atajo (07:30, 14:00, 20:00, 23:30). **Congelada** deja la hora fija; **Corriendo** parte de esa hora y avanza. **Hora real** borra el override. Se aplica al instante, sin recargar. Con MSW activo, **Usar hora sugerida** pone la hora a la que el escenario de `?scenario=...` se ve como lo describe. No hay selector de escenarios en el panel: se elige por URL. Por ejemplo, `/spa/?scenario=breakfast_unplanned` (desayuno sin planear, 07:30) o `/spa/?scenario=brunch_custom` (Brunch personalizado con "Ya lo comí", 10:45).
+- **Cómo se usa:** DevPanel (⚙) → sección **Hora de la app**. Eliges fecha y hora (con el selector nativo del celular) o tocas un atajo (07:30, 14:00, 20:00, 23:30). **Congelada** deja la hora fija; **Corriendo** parte de esa hora y avanza. **Hora real** borra el override. Se aplica al instante, sin recargar. Con MSW activo, **Día de los mocks** elige el preset de guiones (§2.5.1) y pone su hora sugerida; **Usar hora sugerida** vuelve a esa hora. También se puede elegir por URL: `/spa/?scenario=dia_normal`. El preset se guarda en `numa-test-scenario`. Los atajos de hora solo mueven el reloj: el mismo día se ve distinto a cada hora porque los guiones deciden qué eventos ya ocurrieron.
 - Mientras hay hora simulada, el Home muestra la etiqueta *"Hora simulada · 14:00 · congelada"* abajo a la izquierda. Al tocarla se abre el panel en esa sección.
 - **Dónde vive:** `src/utils/clock.ts` → `getNow()` es la única función que lee la hora. `useNow()`, los mocks y los handlers MSW la usan; las reglas puras siguen recibiendo `now` por parámetro.
 - **Clave de localStorage:** `numa-test-clock` → `{ mode: 'frozen' | 'running', iso: 'YYYY-MM-DDTHH:MM' (hora local), offsetMs?: number }`. Se guarda aparte de `numa-test-overrides`. Si el valor es inválido se ignora.
 - **Solo afecta al cliente:** las secciones en modo API usan la hora real del backend (el panel lo avisa).
 - **No existe fuera de test:** la rama del override está detrás de `import.meta.env.VITE_ENV === 'test'` y el build la elimina. En el `dist/` de staging no aparece `numa-test-clock`.
-- **Mocks:** horas fijas (desayuno 8:00, comida 2:00 pm, lonche 5:30 pm, cena 8:30 pm) sobre el día de `getNow()`. Cambiar la hora cambia los estados derivados (`delayed_*`, `stale`) sin tocar los datos.
+- **Mocks:** horas fijas (desayuno 8:00, brunch 11:00, comida 2:00 pm, cena 8:30 pm; lonche 5:30 pm solo en `dia_rescate`) sobre el día de `getNow()`. Cambiar la hora cambia qué eventos de cada guion ya ocurrieron y los estados derivados (`delayed_*`, `stale`). Ver §2.5.1.
 
 ---
 
@@ -146,7 +188,7 @@ Los mocks (MSW) y el DevPanel existen **solo** si `VITE_ENV=test`. La app lee `i
 **Qué hace cada ambiente:**
 
 - **test**: carga `flags.testing.ts` y los overrides del DevPanel. MSW arranca solo si algún flag tiene `useMock: true`. Incluye `mockServiceWorker.js` y el DevPanel.
-- **staging / production**: sus flags fijos, sin mocks. El build elimina las ramas de test. El plugin `numa:drop-mock-service-worker` (`quasar.config.ts`) borra `mockServiceWorker.js` del resultado (sigue en `public/`). `scripts/check-dist.mjs` hace fallar el deploy si el build trae `DevPanel`, `numa-test-overrides`, `numa-test-clock` o `mockServiceWorker.js`.
+- **staging / production**: sus flags fijos, sin mocks. El build elimina las ramas de test. El plugin `numa:drop-mock-service-worker` (`quasar.config.ts`) borra `mockServiceWorker.js` del resultado (sigue en `public/`). `scripts/check-dist.mjs` hace fallar el deploy si el build trae `DevPanel`, `numa-test-overrides`, `numa-test-clock`, `numa-test-scenario` o `mockServiceWorker.js`.
 - **Valor desconocido o ausente**: se usa la configuración de producción y se avisa en consola.
 
 **Aviso en consola** (uno por carga, `src/utils/app-env.ts`):
@@ -248,7 +290,7 @@ El código de mocks nunca corre en staging/producción, así que convivir con é
 
 ### 6.1 Propuesta para Alberto: "Ya lo comí", `keyIngredients` y `stepCount`
 
-> Estado: **propuesta**. El front ya lo usa contra mocks (escenarios `breakfast_unplanned` y `brunch_custom`). Nada de esto existe en el back todavía.
+> Estado: **propuesta**. El front ya lo usa contra mocks (guion `unplanned` del Desayuno y del Brunch, §2.5.1). Nada de esto existe en el back todavía.
 
 **Campos opcionales nuevos en `SlotSuggestion`** (`GET /api/home/slots`, `src/types/meal-slot.ts`). Si no vienen, la tarjeta se ve como antes.
 
@@ -273,11 +315,28 @@ Content-Type: application/json
 - **400** si `status` no es `"done"` (hoy es lo único que se puede cambiar). **404** si la comida no existe.
 - El siguiente `GET /api/home/slots` debe devolver la comida como `done`.
 - Front: `useMarkSlotEaten()` (`src/composables/useHomeData.ts`) hace actualización optimista del cache `['home','slots']` con `markSlotEaten()` (`src/utils/slot-updates.ts`). Si el PATCH falla, restaura el cache y muestra "No pudimos guardar que ya comiste. Intenta de nuevo." Nunca da por guardado algo que no se guardó.
-- Mock: el handler MSW respeta `mockOrPassthrough` (flag `home.mealSlots`). Guarda en memoria las comidas hechas, por día, hasta recargar la página.
+- Mock: el handler MSW respeta `mockOrPassthrough` (flag `home.mealSlots`). Registra `doneAt` en memoria, por día, hasta recargar la página (§2.5.1).
 
 **Pregunta abierta para Alberto: `mealTypes` de las recetas.** Hoy `Recipe.mealTypes` guarda etiquetas en español para mostrar (`'Comida'`, `'Botana'`). Propuesta: guardar **claves estables** (`breakfast`, `lunch`, `dinner`, `snack`, `dessert`) y que la etiqueta la resuelva el front. Mientras no se decida, "Yogurt con granola" va con `mealTypes: []` y no se cambian las etiquetas existentes.
 
 **Recetas de los mocks del Home que no existen en "Mis recetas"** (sin corregir todavía): `r-03` (Huevos a la mexicana), `r-07` (Sopa de fideo), `r-12` (Chilaquiles verdes), `r-22` (Caldo de res), `r-31` (Enchiladas poblanas; en "Mis recetas" existe como `recipe-1`), `r-48` (Tostadas de tinga), `r-55` (Calabacitas a la mexicana), `r-61` (Molletes con pico de gallo). La única que sí existe es `recipe-3` (Yogurt con granola, el Brunch).
+
+### 6.2 Propuesta para Alberto: pasos hechos, preparación anticipada y comidas fuera de casa
+
+> Estado: **propuesta**. Todos los campos son **opcionales** en `GET /api/home/slots` (`src/types/meal-slot.ts`). Los mocks ya los mandan (guiones de §2.5.1). La tarjeta todavía no los muestra: la UI va en un cambio posterior.
+
+| Campo | Tipo | Qué es | Guion que lo usa |
+|---|---|---|---|
+| `members[].doneSteps` | `number?` | Pasos ya hechos de los `assignedSteps` de esa persona | todos los que tienen receta |
+| `preparedAhead` | `{ kind: 'partial' \| 'full'; storage?: 'fridge' \| 'frozen'; preparedAt: string; preparedBy?: string }?` | `partial`: pasos adelantados (cuentan en `doneSteps` y en `progress`). `full`: el platillo ya está hecho y guardado; `storage` dice dónde. `preparedAt` en ISO con offset; `preparedBy` es un `userId` | `prepped_partial`, `prepared_fridge`, `prepared_frozen` |
+| `skipReason` | `'ate_out' \| 'not_hungry' \| 'moved' \| 'other'`? | Por qué no se hizo la comida. Solo con `status: 'skipped'` | `skipped_ate_out` |
+| `outOfHome` | `{ place?: string; cost?: { amount: number; currency: string }; paidBy?: string } \| null`? | Dónde se comió y cuánto costó, con `skipReason: 'ate_out'`. `paidBy` es un `userId` | `skipped_ate_out` |
+
+Preguntas para Alberto:
+
+- ¿`progress` lo calcula el back (ponderado por duración, como hoy) o el front a partir de `doneSteps`?
+- Con `preparedAhead.kind = 'partial'`, ¿`startBy` ya descuenta lo adelantado? En los mocks sí.
+- ¿Los avisos de una comida dejan de existir cuando la comida queda `done`/`skipped`? En los mocks sí, salvo el aviso de la omisión misma.
 
 ---
 

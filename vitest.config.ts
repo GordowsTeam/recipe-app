@@ -12,6 +12,8 @@ export default defineConfig({
     alias: { src: fileURLToPath(new URL('./src', import.meta.url)) },
   },
   test: {
+    // jsdom también con `vitest` a secas (igual que yarn test:unit)
+    environment: 'jsdom',
     server: { deps: { inline: [/quasar/] } },
   },
 })

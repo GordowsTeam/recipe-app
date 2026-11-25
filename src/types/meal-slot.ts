@@ -27,6 +27,26 @@ export interface SlotMember {
   initial: string
   isCurrentUser: boolean
   assignedSteps: number
+  // Pasos ya hechos de los asignados. Propuesta para el back (ver RESUMEN §6.2).
+  doneSteps?: number
+}
+
+// Preparación anticipada: pasos adelantados (partial) o el platillo completo
+// guardado (full). Propuesta para el back (ver RESUMEN §6.2).
+export interface PreparedAhead {
+  kind: 'partial' | 'full'
+  storage?: 'fridge' | 'frozen' // solo con kind = 'full'
+  preparedAt: string // ISO 8601 con offset
+  preparedBy?: string // userId
+}
+
+// Por qué no se hizo una comida. Propuesta para el back (ver RESUMEN §6.2).
+export type SkipReason = 'ate_out' | 'not_hungry' | 'moved' | 'other'
+
+export interface OutOfHome {
+  place?: string
+  cost?: { amount: number; currency: string }
+  paidBy?: string // userId
 }
 
 export interface SlotSuggestion {
@@ -59,6 +79,10 @@ export interface MealSlot {
   lastUpdatedAt?: string
   members: SlotMember[]
   suggestion?: SlotSuggestion | null
+  // Propuesta para el back (ver RESUMEN §6.2)
+  preparedAhead?: PreparedAhead
+  skipReason?: SkipReason // solo con status = 'skipped'
+  outOfHome?: OutOfHome | null // con skipReason = 'ate_out'
 }
 
 export interface HomeSlotsResponse {
@@ -74,17 +98,3 @@ export type SlotAction = 'start' | 'continue' | 'use-suggestion' | 'choose' | 'm
 export interface SlotStatusUpdate {
   status: 'done'
 }
-
-// Escenarios de los mocks de slots + avisos (solo test, ver src/mocks/home-slots.mock.ts)
-export type HomeMockScenario =
-  | 'in_progress'
-  | 'unplanned'
-  | 'delayed'
-  | 'stale'
-  | 'all_done'
-  | 'critical_alert'
-  | 'next_meal_alert'
-  | 'warning_escalates'
-  | 'mixed'
-  | 'breakfast_unplanned'
-  | 'brunch_custom'

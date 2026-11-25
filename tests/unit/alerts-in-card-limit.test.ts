@@ -3,15 +3,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import type { AlertItem, StripItem } from 'src/types/home.types'
-import type { HomeSlotsResponse } from 'src/types/meal-slot'
+import type { StripItem } from 'src/types/home.types'
 import type * as MealSlotsConfig from 'src/config/meal-slots'
-import {
-  buildMockAlerts,
-  buildMockSlots,
-  MOCK_SLOT_IDS,
-  mockScenarioNow,
-} from 'src/mocks/home-slots.mock'
+import { buildMockDay, MOCK_SLOT_IDS } from 'src/mocks/home-slots.mock'
 
 // Con ALERTS_IN_CARD_MAX_SLOTS = 2 solo las dos primeras tarjetas alojan avisos:
 // los de la tercera (la cena) pasan al bloque Avisos.
@@ -20,17 +14,19 @@ vi.mock('src/config/meal-slots', async (importOriginal) => ({
   ALERTS_IN_CARD_MAX_SLOTS: 2,
 }))
 
-const NOW = mockScenarioNow('mixed', new Date('2026-11-09T12:00:00'))
-const response: HomeSlotsResponse = buildMockSlots('mixed', NOW)
-const dinnerAlert: AlertItem = {
-  id: 'alert-dinner-beans',
-  type: 'warning',
-  title: 'Pon a remojar los frijoles para la cena',
-  subtitle: '',
-  slotId: MOCK_SLOT_IDS.dinner,
-  severity: 'warning',
-}
-const alerts = [...buildMockAlerts('mixed', response.slots, NOW), dinnerAlert]
+// 11:00 am: el desayuno ya pasó; Brunch, Comida (falta crema, visible desde
+// las 11:00) y Cena (sacar el caldo del congelador) en el carrusel
+const NOW = new Date(2026, 10, 9, 11, 0)
+const { response, alerts } = buildMockDay(
+  {
+    [MOCK_SLOT_IDS.breakfast]: 'ready_solo',
+    [MOCK_SLOT_IDS.lunch]: 'missing_ingredient',
+    [MOCK_SLOT_IDS.dinner]: 'prepared_frozen',
+  },
+  NOW,
+)
+const dinnerAlertId = `${MOCK_SLOT_IDS.dinner}:thaw`
+const lunchAlertId = `${MOCK_SLOT_IDS.lunch}:missing`
 
 vi.mock('src/composables/useHomeData', () => ({
   useHomeSlots: () => ({
@@ -71,15 +67,15 @@ describe('ALERTS_IN_CARD_MAX_SLOTS = 2', () => {
     const wrapper = mount(HomeSlotsSection, { global: { plugins: [router] } })
 
     const cards = wrapper.findAll('.meal-hero')
-    expect(cards).toHaveLength(3) // comida, lonche, cena
+    expect(cards).toHaveLength(3) // brunch, comida, cena
     expect(cards[2]?.text()).toContain('Cena')
     expect(cards[2]?.find('.slot-alert-badge').exists()).toBe(false)
     expect(cards[2]?.classes()).not.toContain('meal-hero--warning')
 
     const items = wrapper.getComponent(HomeAlertsCompact).props('items') as StripItem[]
-    expect(items.map((i) => i.id)).toContain('alert-dinner-beans')
+    expect(items.map((i) => i.id)).toContain(dinnerAlertId)
     // Las dos primeras tarjetas conservan sus avisos
-    expect(items.map((i) => i.id)).not.toContain('alert-lunch-cream-expires')
-    expect(cards[0]?.find('.slot-alert-badge').exists()).toBe(true)
+    expect(items.map((i) => i.id)).not.toContain(lunchAlertId)
+    expect(cards[1]?.find('.slot-alert-badge').exists()).toBe(true)
   })
 })

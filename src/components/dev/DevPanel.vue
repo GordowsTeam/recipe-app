@@ -108,12 +108,13 @@
               @update:model-value="onClockModeChange"
             />
 
-            <!-- Escenario de los mocks del Home: al elegirlo se aplica su hora sugerida -->
+            <!-- Día de los mocks del Home (preset de guiones): al elegirlo se aplica su hora sugerida -->
             <label v-if="mocksActive" class="dev-clock__field">
-              <span class="text-caption">Escenario de los mocks</span>
+              <span class="text-caption">Día de los mocks</span>
               <select v-model="scenarioName" class="dev-clock__input" @change="applyScenario">
-                <option v-for="scenario in HOME_MOCK_SCENARIOS" :key="scenario" :value="scenario">
-                  {{ scenario }} · {{ MOCK_SCENARIO_CLOCK[scenario] }}
+                <option v-if="scenarioName === ''" value="" disabled>Personalizado</option>
+                <option v-for="preset in DAY_PRESET_IDS" :key="preset" :value="preset">
+                  {{ preset }} · {{ DAY_PRESETS[preset].clock }}
                 </option>
               </select>
             </label>
@@ -258,9 +259,8 @@ import {
   toLocalMinuteIso,
   type TestClockMode,
 } from 'src/utils/clock'
-import type { HomeMockScenario } from 'src/types/meal-slot'
-import { activeMockScenario, setMockScenario } from 'src/mocks/scenario'
-import { HOME_MOCK_SCENARIOS, MOCK_SCENARIO_CLOCK } from 'src/mocks/home-slots.mock'
+import { activeMockPreset, setMockPreset } from 'src/mocks/scenario'
+import { DAY_PRESET_IDS, DAY_PRESETS, type DayPresetId } from 'src/mocks/home-slots.mock'
 import {
   accountNavItems,
   featureSectionPage,
@@ -391,17 +391,19 @@ const clockModeOptions = [
   { label: 'Corriendo', value: 'running' },
 ]
 
-// Escenario de los mocks y su hora sugerida, solo con MSW activo
+// Preset del día de los mocks y su hora sugerida, solo con MSW activo.
+// '' = el plan ya no corresponde a un preset (se cambió el guion de una comida).
 const mocksActive = anyMockActive(current)
-const scenarioName = ref<HomeMockScenario>(activeMockScenario())
+const scenarioName = ref<DayPresetId | ''>(activeMockPreset() ?? '')
 const suggestedTime = computed(() =>
-  mocksActive ? MOCK_SCENARIO_CLOCK[scenarioName.value] : null,
+  mocksActive && scenarioName.value !== '' ? DAY_PRESETS[scenarioName.value].clock : null,
 )
 
-// Cambia el escenario y pone su hora sugerida: el Home se ve como lo describe
+// Cambia todo el día al preset y pone su hora sugerida
 function applyScenario(): void {
-  setMockScenario(scenarioName.value)
-  applyClockTime(MOCK_SCENARIO_CLOCK[scenarioName.value])
+  if (scenarioName.value === '') return
+  setMockPreset(scenarioName.value)
+  applyClockTime(DAY_PRESETS[scenarioName.value].clock)
 }
 
 const hasApiSections = listTestFlags(current).some(({ flag }) => flag.enabled && !flag.useMock)

@@ -2,12 +2,7 @@ import './helpers/quasar'
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import type { MealSlot, SlotSuggestion, SuggestionSource } from 'src/types/meal-slot'
-import {
-  buildMockSlots,
-  MOCK_SCENARIO_CLOCK,
-  MOCK_SLOT_IDS,
-  mockScenarioNow,
-} from 'src/mocks/home-slots.mock'
+import { atClock, buildMockDay, DAY_PRESETS, MOCK_SLOT_IDS } from 'src/mocks/home-slots.mock'
 import { mockMyRecipes } from 'src/mocks/handlers/recipe.handler'
 import { carouselSlots, deriveSlotDisplayState } from 'src/utils/meal-slots'
 import { isQuickSuggestion, markSlotEaten } from 'src/utils/slot-updates'
@@ -17,11 +12,14 @@ import MealSlotHero from 'src/components/home/MealSlotHero.vue'
 
 const DAY = new Date(2026, 10, 9, 12, 0)
 
-function scenarioAt(scenario: 'breakfast_unplanned' | 'brunch_custom') {
-  const now = mockScenarioNow(scenario, DAY)
-  const { slots } = buildMockSlots(scenario, now)
+// por_defecto a las 7:30 (desayuno sin planear) y dia_normal a las 10:45 (Brunch sin planear)
+function presetAt(preset: 'por_defecto' | 'dia_normal', hhmm: string) {
+  const now = atClock(DAY, hhmm)
+  const { slots } = buildMockDay(DAY_PRESETS[preset].plan, now).response
   return { now, slots }
 }
+const breakfastMorning = () => presetAt('por_defecto', '07:30')
+const brunchMorning = () => presetAt('dia_normal', '10:45')
 
 function hero(mealSlot: MealSlot, now: Date) {
   return mount(MealSlotHero, {
@@ -34,13 +32,9 @@ function hero(mealSlot: MealSlot, now: Date) {
   })
 }
 
-describe('escenario breakfast_unplanned (7:30 am)', () => {
-  it('su hora sugerida es 07:30', () => {
-    expect(MOCK_SCENARIO_CLOCK.breakfast_unplanned).toBe('07:30')
-  })
-
+describe('desayuno sin planear (por_defecto, 7:30 am)', () => {
   it('el carrusel arranca en el desayuno sin planear, con una sugerencia', () => {
-    const { now, slots } = scenarioAt('breakfast_unplanned')
+    const { now, slots } = breakfastMorning()
     const [first] = carouselSlots(slots, now)
     expect(first?.id).toBe(MOCK_SLOT_IDS.breakfast)
     expect(first && deriveSlotDisplayState(first, now)).toBe('unplanned')
@@ -48,7 +42,7 @@ describe('escenario breakfast_unplanned (7:30 am)', () => {
   })
 
   it('la tarjeta muestra "La de siempre" y "Usar esta sugerencia"', () => {
-    const { now, slots } = scenarioAt('breakfast_unplanned')
+    const { now, slots } = breakfastMorning()
     const breakfast = slots.find((s) => s.id === MOCK_SLOT_IDS.breakfast)
     if (!breakfast) throw new Error('sin desayuno')
     const text = hero(breakfast, now).text()
@@ -61,13 +55,9 @@ describe('escenario breakfast_unplanned (7:30 am)', () => {
   })
 })
 
-describe('escenario brunch_custom (10:45 am)', () => {
-  it('su hora sugerida es 10:45', () => {
-    expect(MOCK_SCENARIO_CLOCK.brunch_custom).toBe('10:45')
-  })
-
+describe('Brunch sin planear (dia_normal, 10:45 am)', () => {
   it('el Brunch (11:00, personalizado) queda entre el desayuno y la comida', () => {
-    const { slots } = scenarioAt('brunch_custom')
+    const { slots } = brunchMorning()
     const byTime = [...slots].sort(
       (a, b) => new Date(a.targetTime).getTime() - new Date(b.targetTime).getTime(),
     )
@@ -81,17 +71,16 @@ describe('escenario brunch_custom (10:45 am)', () => {
   })
 
   it('en el carrusel el desayuno ya pasó: arranca en el Brunch y sigue la comida', () => {
-    const { now, slots } = scenarioAt('brunch_custom')
+    const { now, slots } = brunchMorning()
     expect(carouselSlots(slots, now).map((s) => s.id)).toEqual([
       MOCK_SLOT_IDS.brunch,
       MOCK_SLOT_IDS.lunch,
-      MOCK_SLOT_IDS.snack,
       MOCK_SLOT_IDS.dinner,
     ])
   })
 
   it('la sugerencia es "Yogurt con granola" de "Mis recetas": 2 ingredientes y 1 paso', () => {
-    const { slots } = scenarioAt('brunch_custom')
+    const { slots } = brunchMorning()
     const suggestion = slots.find((s) => s.id === MOCK_SLOT_IDS.brunch)?.suggestion
     expect(suggestion).toMatchObject({
       name: 'Yogurt con granola',
@@ -109,7 +98,7 @@ describe('escenario brunch_custom (10:45 am)', () => {
   })
 
   it('la tarjeta dice "Tienes granola y yogurt" con "Ya lo comí" y "Ver una de mis favoritas"', () => {
-    const { now, slots } = scenarioAt('brunch_custom')
+    const { now, slots } = brunchMorning()
     const brunch = slots.find((s) => s.id === MOCK_SLOT_IDS.brunch)
     if (!brunch) throw new Error('sin brunch')
     const wrapper = hero(brunch, now)
@@ -126,7 +115,7 @@ describe('escenario brunch_custom (10:45 am)', () => {
   })
 
   it('"Ya lo comí" emite mark-eaten', async () => {
-    const { now, slots } = scenarioAt('brunch_custom')
+    const { now, slots } = brunchMorning()
     const brunch = slots.find((s) => s.id === MOCK_SLOT_IDS.brunch)
     if (!brunch) throw new Error('sin brunch')
     const wrapper = hero(brunch, now)
@@ -205,7 +194,7 @@ describe('"Tienes …" y receta rápida', () => {
 
 describe('markSlotEaten', () => {
   it('deja la comida en done con la receta de la sugerencia y sin sugerencia', () => {
-    const { slots } = scenarioAt('brunch_custom')
+    const { slots } = brunchMorning()
     const response = { date: '2026-11-09', slots }
     const updated = markSlotEaten(response, MOCK_SLOT_IDS.brunch)
     const brunch = updated.slots.find((s) => s.id === MOCK_SLOT_IDS.brunch)
@@ -222,7 +211,7 @@ describe('markSlotEaten', () => {
   })
 
   it('un slot que no existe deja la respuesta igual', () => {
-    const response = { date: '2026-11-09', slots: scenarioAt('brunch_custom').slots }
+    const response = { date: '2026-11-09', slots: brunchMorning().slots }
     expect(markSlotEaten(response, 'no-existe')).toBe(response)
   })
 })

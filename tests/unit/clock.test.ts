@@ -6,7 +6,7 @@ import {
   readClockOverride,
   setClockOverride,
 } from 'src/utils/clock'
-import { buildMockSlots, MOCK_SLOT_IDS } from 'src/mocks/home-slots.mock'
+import { buildMockDay, DAY_PRESETS, MOCK_SLOT_IDS } from 'src/mocks/home-slots.mock'
 import { deriveSlotDisplayState } from 'src/utils/meal-slots'
 
 const REAL = new Date(2026, 10, 19, 9, 0) // 9:00 am local del "dispositivo"
@@ -89,40 +89,41 @@ describe('getNow', () => {
 })
 
 describe('mocks con la hora simulada', () => {
-  // El mismo escenario, sin tocar los datos: solo cambia la hora de la app
+  // El mismo plan (dia_normal), sin tocar los datos: solo cambia la hora de la app
+  const plan = DAY_PRESETS.dia_normal.plan
   function statesAt(hhmm: string): Record<string, string> {
     setClockOverride('frozen', `2026-11-19T${hhmm}`)
     const now = getNow()
-    const { slots } = buildMockSlots('in_progress') // día y horas desde getNow()
+    const { slots } = buildMockDay(plan).response // día y hora desde getNow()
     return Object.fromEntries(slots.map((s) => [s.id, deriveSlotDisplayState(s, now)]))
   }
 
-  it('los slots caen en el día de la hora simulada, a sus horas fijas', () => {
+  it('las comidas caen en el día de la hora simulada, a sus horas fijas', () => {
     setClockOverride('frozen', '2026-12-24T14:00')
-    const [breakfast, lunch, , dinner] = buildMockSlots('in_progress').slots
+    const [breakfast, brunch, lunch, dinner] = buildMockDay(plan).response.slots
     const hm = (iso = '') => [
       new Date(iso).getDate(),
       new Date(iso).getHours(),
       new Date(iso).getMinutes(),
     ]
     expect(hm(breakfast?.targetTime)).toEqual([24, 8, 0])
+    expect(hm(brunch?.targetTime)).toEqual([24, 11, 0])
     expect(hm(lunch?.targetTime)).toEqual([24, 14, 0])
     expect(hm(dinner?.targetTime)).toEqual([24, 20, 30])
   })
 
-  it('a las 14:00, 14:45 y 17:00 los estados derivados avanzan', () => {
-    const lunch = MOCK_SLOT_IDS.lunch
-    const snack = MOCK_SLOT_IDS.snack
-    // comida en preparación con fin estimado 1:55 pm; lonche planeado, empieza 4:30 pm
-    expect(statesAt('14:00')).toMatchObject({ [lunch]: 'delayed_end', [snack]: 'planned' })
-    expect(statesAt('14:45')).toMatchObject({ [lunch]: 'delayed_end', [snack]: 'planned' })
-    expect(statesAt('17:00')).toMatchObject({ [lunch]: 'stale', [snack]: 'delayed_start' })
+  it('a las 7:30 el desayuno está en preparación y a las 8:30 ya está hecho', () => {
+    const breakfast = MOCK_SLOT_IDS.breakfast
+    expect(statesAt('06:30')[breakfast]).toBe('planned')
+    expect(statesAt('07:30')[breakfast]).toBe('in_progress')
+    expect(statesAt('08:05')[breakfast]).toBe('delayed_end')
+    expect(statesAt('08:30')[breakfast]).toBe('done')
   })
 
-  it('una comida planeada pasa de planned a delayed_start y luego a stale', () => {
-    const snack = MOCK_SLOT_IDS.snack // 5:30 pm, empieza 4:30 pm, stale tras 7:00 pm
-    expect(statesAt('14:00')[snack]).toBe('planned')
-    expect(statesAt('17:00')[snack]).toBe('delayed_start')
-    expect(statesAt('19:30')[snack]).toBe('stale')
+  it('la comida que nunca empieza pasa de planned a delayed_start y luego a stale', () => {
+    const lunch = MOCK_SLOT_IDS.lunch // 2:00 pm, debía empezar 1:20 pm, stale tras 3:30 pm
+    expect(statesAt('13:00')[lunch]).toBe('planned')
+    expect(statesAt('13:30')[lunch]).toBe('delayed_start')
+    expect(statesAt('15:45')[lunch]).toBe('stale')
   })
 })

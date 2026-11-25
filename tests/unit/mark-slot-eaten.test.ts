@@ -8,13 +8,13 @@ import { setupServer } from 'msw/node'
 import type { HomeSlotsResponse, MealSlot } from 'src/types/meal-slot'
 
 // "Ya lo comí" de punta a punta: tarjeta → useMarkSlotEaten → PATCH → handler MSW
-// (estado en memoria) → refetch. Escenario brunch_custom con la hora simulada a
-// las 10:45 (la misma que guarda el DevPanel).
+// (doneAt en memoria) → refetch. Preset dia_normal con la hora simulada a las
+// 10:45 (la misma que guarda el DevPanel): el Brunch está sin planear.
 
-vi.mock('src/mocks/scenario', () => ({
-  activeMockScenario: () => 'brunch_custom',
-  suggestedScenarioTime: () => '10:45',
-}))
+vi.mock('src/mocks/scenario', async () => {
+  const { DAY_PRESETS } = await import('src/mocks/home-slots.mock')
+  return { activeMockPlan: () => DAY_PRESETS.dia_normal.plan }
+})
 
 const { homeHandlers } = await import('src/mocks/handlers/home.handler')
 const { MOCK_SLOT_IDS, resetMockSlotUpdates } = await import('src/mocks/home-slots.mock')

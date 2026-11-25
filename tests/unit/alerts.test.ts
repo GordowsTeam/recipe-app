@@ -11,11 +11,12 @@ import {
 } from 'src/utils/alerts'
 import { carouselSlots, deriveSlotDisplayState } from 'src/utils/meal-slots'
 import {
-  buildMockAlerts,
-  buildMockSlots,
-  HOME_MOCK_SCENARIOS,
+  buildMockDay,
+  DAY_PRESET_IDS,
+  DAY_PRESETS,
   MOCK_SLOT_IDS,
-  mockScenarioNow,
+  presetNow,
+  type DayPlan,
 } from 'src/mocks/home-slots.mock'
 
 const NOW = new Date('2026-11-09T13:00:00-05:00')
@@ -164,12 +165,13 @@ describe('partitionAlerts + cardAlertSlotIds', () => {
   })
 })
 
-// Invariante: cada aviso del escenario aparece exactamente una vez entre las
+// Invariante: cada aviso del preset aparece exactamente una vez entre las
 // tarjetas y el bloque Avisos (las líneas stale son sintéticas y no cuentan).
-describe.each(HOME_MOCK_SCENARIOS)('escenario %s', (scenario) => {
-  const now = mockScenarioNow(scenario, NOW)
-  const { slots } = buildMockSlots(scenario, now)
-  const alerts = buildMockAlerts(scenario, slots, now)
+// Las combinaciones aleatorias de guiones están en meal-scripts.test.ts.
+describe.each(DAY_PRESET_IDS)('preset %s a su hora sugerida', (preset) => {
+  const now = presetNow(preset, NOW)
+  const { response, alerts } = buildMockDay(DAY_PRESETS[preset].plan, now)
+  const { slots } = response
 
   it('cada aviso aparece exactamente una vez entre tarjetas y Avisos', () => {
     const slides = carouselSlots(slots, now)
@@ -188,7 +190,7 @@ describe.each(HOME_MOCK_SCENARIOS)('escenario %s', (scenario) => {
     expect(counted).toBe(inCards.length)
   })
 
-  it('los avisos de comida llevan un slotId real del escenario', () => {
+  it('los avisos de comida llevan un slotId real del día', () => {
     const ids = new Set(slots.map((s) => s.id))
     for (const a of alerts) {
       if (a.slotId != null) expect(ids.has(a.slotId)).toBe(true)
@@ -196,39 +198,34 @@ describe.each(HOME_MOCK_SCENARIOS)('escenario %s', (scenario) => {
   })
 })
 
-describe('mocks de gravedad', () => {
-  function summaryOf(scenario: (typeof HOME_MOCK_SCENARIOS)[number], slotId: string) {
-    const now = mockScenarioNow(scenario, NOW)
-    const { slots } = buildMockSlots(scenario, now)
-    const alerts = buildMockAlerts(scenario, slots, now)
-    const { bySlot } = partitionAlerts(alerts, cardAlertSlotIds(carouselSlots(slots, now)))
+describe('gravedad de los avisos de los guiones', () => {
+  function summaryOf(plan: DayPlan, hhmm: string, slotId: string) {
+    const [h = 0, m = 0] = hhmm.split(':').map(Number)
+    const now = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate(), h, m)
+    const { response, alerts } = buildMockDay(plan, now)
+    const { bySlot } = partitionAlerts(alerts, cardAlertSlotIds(carouselSlots(response.slots, now)))
     return summarizeAlertsForSlot(bySlot[slotId] ?? [], slotId, now)
   }
 
-  it('critical_alert: la comida queda en rojo', () => {
-    expect(summaryOf('critical_alert', MOCK_SLOT_IDS.lunch)?.maxSeverity).toBe('critical')
+  it('dia_rescate 12:30: falta comprar crema a 50 min de su hora límite → comida en rojo', () => {
+    const lunch = summaryOf(DAY_PRESETS.dia_rescate.plan, '12:30', MOCK_SLOT_IDS.lunch)
+    expect(lunch?.maxSeverity).toBe('critical')
   })
-  it('next_meal_alert: el lonche queda en ámbar', () => {
-    expect(summaryOf('next_meal_alert', MOCK_SLOT_IDS.snack)?.maxSeverity).toBe('warning')
+  it('prepared_frozen: ámbar a las 9:00 (dueAt 12:30 pm) y rojo a las 11:00', () => {
+    const plan: DayPlan = { [MOCK_SLOT_IDS.dinner]: 'prepared_frozen' }
+    expect(summaryOf(plan, '09:00', MOCK_SLOT_IDS.dinner)?.maxSeverity).toBe('warning')
+    expect(summaryOf(plan, '11:00', MOCK_SLOT_IDS.dinner)?.maxSeverity).toBe('critical')
   })
-  it('warning_escalates: el warning del lonche a menos de 2 h se ve rojo', () => {
-    expect(summaryOf('warning_escalates', MOCK_SLOT_IDS.snack)?.maxSeverity).toBe('critical')
+  it('in_progress_shared: solo un info → color normal', () => {
+    const plan: DayPlan = { [MOCK_SLOT_IDS.lunch]: 'in_progress_shared' }
+    expect(summaryOf(plan, '13:30', MOCK_SLOT_IDS.lunch)).toMatchObject({
+      count: 1,
+      maxSeverity: 'info',
+    })
   })
-  it('mixed: comida en ámbar (info + warning) y lonche en color normal (solo info)', () => {
-    const lunch = summaryOf('mixed', MOCK_SLOT_IDS.lunch)
-    expect(lunch).toMatchObject({ count: 2, maxSeverity: 'warning' })
-    expect(summaryOf('mixed', MOCK_SLOT_IDS.snack)?.maxSeverity).toBe('info')
-  })
-  it('"Pollo descongelando" está ligado al lonche (la tinga de pollo)', () => {
-    const now = mockScenarioNow('mixed', NOW)
-    const { slots } = buildMockSlots('mixed', now)
-    const thaw = buildMockAlerts('mixed', slots, now).find((a) => a.title.startsWith('Pollo'))
-    expect(thaw?.slotId).toBe(MOCK_SLOT_IDS.snack)
-  })
-  it('in_progress (por defecto): comida en rojo, lonche y cena en ámbar', () => {
-    expect(summaryOf('in_progress', MOCK_SLOT_IDS.lunch)?.maxSeverity).toBe('critical')
-    expect(summaryOf('in_progress', MOCK_SLOT_IDS.snack)?.maxSeverity).toBe('warning')
-    expect(summaryOf('in_progress', MOCK_SLOT_IDS.dinner)?.maxSeverity).toBe('warning')
+  it('dia_normal 13:30: la comida retrasada lleva sus 4 avisos', () => {
+    const lunch = summaryOf(DAY_PRESETS.dia_normal.plan, '13:30', MOCK_SLOT_IDS.lunch)
+    expect(lunch).toMatchObject({ count: 4, maxSeverity: 'critical' })
   })
 })
 

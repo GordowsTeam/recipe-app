@@ -3,13 +3,8 @@ import type { TestFlag } from 'src/types/feature-flags'
 import type { AlertItem, HomeGreeting, HouseMember } from 'src/types/home.types'
 import { isEnabled, useFeatureFlags, useMock } from 'src/composables/useFeatureFlags'
 import { HOME_ENDPOINTS } from 'src/services/home.service'
-import {
-  applyMockSlotUpdates,
-  buildMockAlerts,
-  buildMockSlots,
-  markMockSlotDone,
-} from 'src/mocks/home-slots.mock'
-import { activeMockScenario } from 'src/mocks/scenario'
+import { buildMockDay, markMockSlotDone } from 'src/mocks/home-slots.mock'
+import { activeMockPlan } from 'src/mocks/scenario'
 import { getNow } from 'src/utils/clock'
 
 // Fuente de verdad de los datos simulados del home, uno por endpoint.
@@ -83,10 +78,13 @@ function mockOrPassthroughWith<P extends Record<string, string>>(
   }
 }
 
-const mockSlots = () => applyMockSlotUpdates(buildMockSlots(mockScenario(), getNow()))
+// Plan del día elegido en el DevPanel o por URL (ver src/mocks/scenario.ts),
+// resuelto con la hora de la app
+const mockSlots = () => buildMockDay(activeMockPlan(), getNow()).response
 
-// PATCH /api/home/slots/:id con { status: 'done' }: lo guarda en memoria para
-// que el siguiente GET devuelva la comida como hecha.
+// PATCH /api/home/slots/:id con { status: 'done' }: registra doneAt = getNow()
+// en memoria; el siguiente GET devuelve la comida como hecha (mientras la hora
+// simulada no vuelva a antes de ese doneAt).
 const patchMockSlot = mockOrPassthroughWith<{ id: string }>(
   'mealSlots',
   async ({ request, params }) => {
@@ -94,22 +92,17 @@ const patchMockSlot = mockOrPassthroughWith<{ id: string }>(
     if (body?.status !== 'done') {
       return HttpResponse.json({ message: 'status debe ser "done"' }, { status: 400 })
     }
-    const updated = markMockSlotDone(mockSlots(), params.id)
+    const updated = markMockSlotDone(activeMockPlan(), params.id, getNow())
     if (!updated) return HttpResponse.json({ message: 'Comida no encontrada' }, { status: 404 })
     return HttpResponse.json(updated)
   },
 )
 
-// Escenario elegido en el DevPanel o por URL (ver src/mocks/scenario.ts)
-const mockScenario = activeMockScenario
-
-// Con mealSlots los avisos se ligan a los slots del mismo escenario; sin él,
-// el mock de siempre (sección de avisos sin carrusel).
+// Con mealSlots los avisos salen de los guiones de las comidas del mismo plan;
+// sin él, el mock de siempre (sección de avisos sin carrusel).
 function mockAlerts(): AlertItem[] {
   if (!isEnabled(useFeatureFlags().home.mealSlots)) return mockHomeAlerts
-  const scenario = mockScenario()
-  const now = getNow()
-  return buildMockAlerts(scenario, buildMockSlots(scenario, now).slots, now)
+  return buildMockDay(activeMockPlan(), getNow()).alerts
 }
 
 export const homeHandlers = [
