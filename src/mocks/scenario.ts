@@ -1,3 +1,4 @@
+import 'src/mocks/sentinel'
 import type { MealScriptId } from 'src/mocks/meal-scripts'
 import {
   DAY_PRESET_IDS,

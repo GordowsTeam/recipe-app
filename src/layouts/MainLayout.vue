@@ -8,7 +8,7 @@
       bordered
       persistent
     >
-      <SidebarNav :user="sidebarUser" @logout="handleLogout" />
+      <SidebarNav :user="sidebarUser" :loading="sidebarUserLoading" @logout="handleLogout" />
     </q-drawer>
 
     <q-page-container>
@@ -67,7 +67,7 @@ import { useRecipeFavorites } from 'src/composables/useRecipeFavorites'
 import SidebarNav from 'src/components/common/SidebarNav.vue'
 import { accountNavItems, mainNavItems } from 'src/config/navigation'
 import { isPageEnabled } from 'src/composables/useFeatureFlags'
-import { mockHomeGreeting } from 'src/mocks/handlers/home.handler'
+import { useHomeGreeting } from 'src/composables/useHomeData'
 
 const router = useRouter()
 
@@ -83,8 +83,12 @@ const DevPanel =
 const navItems = mainNavItems.filter((item) => isPageEnabled(item.page))
 const accountItems = accountNavItems.filter((item) => isPageEnabled(item.page))
 
-// Placeholder hasta integrar el usuario real de la casa (ver docs/Numa_Features_Context.md)
-const sidebarUser = mockHomeGreeting.user
+// Usuario del menú: la misma fuente que el saludo del Home (GET /api/home/greeting,
+// misma caché). Sin dato (cargando, error o flag apagado) SidebarNav muestra un
+// placeholder neutro, nunca un nombre inventado.
+const greeting = useHomeGreeting()
+const sidebarUser = computed(() => greeting.data.value?.user ?? null)
+const sidebarUserLoading = computed(() => greeting.isLoading.value && !sidebarUser.value)
 
 const clearAuthTokens = (): void => {
   localStorage.removeItem('access_token')

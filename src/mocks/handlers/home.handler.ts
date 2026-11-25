@@ -1,3 +1,4 @@
+import 'src/mocks/sentinel'
 import { http, HttpResponse, passthrough, type HttpResponseResolver, type JsonBodyType } from 'msw'
 import type { TestFlag } from 'src/types/feature-flags'
 import type { AlertItem, HomeGreeting, HouseMember } from 'src/types/home.types'
@@ -8,8 +9,8 @@ import { activeMockPlan } from 'src/mocks/scenario'
 import { getNow } from 'src/utils/clock'
 
 // Fuente de verdad de los datos simulados del home, uno por endpoint.
-// MainLayout.vue reutiliza `mockHomeGreeting.user` como placeholder del usuario
-// hasta que exista sesión/casa real (ver docs/Numa_Features_Context.md).
+// Nada fuera de src/mocks los importa (eslint.config.js): MainLayout toma el
+// usuario del menú de GET /api/home/greeting, que en test responde este mock.
 export const mockHomeGreeting: HomeGreeting = {
   user: { name: 'Cass', initial: 'S', plan: 'free' },
   date: 'Martes 8 de enero',

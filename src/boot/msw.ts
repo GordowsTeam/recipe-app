@@ -7,6 +7,7 @@ import {
   useFeatureFlags,
 } from 'src/composables/useFeatureFlags'
 import { announceStartup } from 'src/utils/app-env'
+import { registerMockControls } from 'src/utils/mock-controls'
 
 // Intercepta las peticiones a /api/* con datos simulados mientras no exista
 // el endpoint real (ver docs/numa-home-design.md). Solo corre con VITE_ENV=test
@@ -26,7 +27,12 @@ export default defineBoot(async () => {
   announceStartup(import.meta.env.VITE_ENV, mockFeatures)
   if (!anyMockActive(flags)) return
 
-  const { worker } = await import('src/mocks/browser')
+  // Único import de src/mocks fuera de src/mocks (ver eslint.config.js)
+  const [{ worker }, { mockDayControls }] = await Promise.all([
+    import('src/mocks/browser'),
+    import('src/mocks/controls'),
+  ])
+  registerMockControls(mockDayControls)
   await worker.start({
     onUnhandledRequest: 'bypass', // peticiones sin handler pasan a la red real
     serviceWorker: {

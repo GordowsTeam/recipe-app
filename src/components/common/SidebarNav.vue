@@ -24,15 +24,37 @@
     <q-separator />
 
     <q-item clickable v-ripple class="q-py-md">
-      <q-item-section avatar>
-        <q-avatar color="primary" text-color="white" size="32px">
-          {{ user.initial }}
-        </q-avatar>
-      </q-item-section>
-      <q-item-section>
-        <q-item-label>{{ user.name }}</q-item-label>
-        <q-item-label caption>{{ planLabel }}</q-item-label>
-      </q-item-section>
+      <!-- CARGANDO: sin nombre todavía -->
+      <template v-if="loading">
+        <q-item-section avatar>
+          <q-skeleton type="QAvatar" size="32px" />
+        </q-item-section>
+        <q-item-section>
+          <q-skeleton type="text" width="80px" />
+          <q-skeleton type="text" width="56px" />
+        </q-item-section>
+      </template>
+      <!-- Con usuario -->
+      <template v-else-if="user">
+        <q-item-section avatar>
+          <q-avatar color="primary" text-color="white" size="32px">
+            {{ user.initial }}
+          </q-avatar>
+        </q-item-section>
+        <q-item-section>
+          <q-item-label>{{ user.name }}</q-item-label>
+          <q-item-label caption>{{ planLabel }}</q-item-label>
+        </q-item-section>
+      </template>
+      <!-- Sin dato (error o sección apagada): placeholder neutro, sin nombre inventado -->
+      <template v-else>
+        <q-item-section avatar>
+          <q-avatar color="grey-4" text-color="grey-8" size="32px" icon="person" />
+        </q-item-section>
+        <q-item-section>
+          <q-item-label>Tu cuenta</q-item-label>
+        </q-item-section>
+      </template>
 
       <q-menu anchor="top end" self="bottom end">
         <q-list style="min-width: 180px">
@@ -67,7 +89,7 @@ interface SidebarNavUser {
   plan: 'free' | 'pro' | 'family'
 }
 
-const props = defineProps<{ user: SidebarNavUser }>()
+const props = defineProps<{ user: SidebarNavUser | null; loading?: boolean }>()
 
 defineEmits<{ logout: [] }>()
 
@@ -83,5 +105,5 @@ const PLAN_LABEL: Record<SidebarNavUser['plan'], string> = {
   family: 'Plan Family',
 }
 
-const planLabel = computed(() => PLAN_LABEL[props.user.plan])
+const planLabel = computed(() => (props.user ? PLAN_LABEL[props.user.plan] : ''))
 </script>

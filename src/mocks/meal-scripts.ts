@@ -1,3 +1,4 @@
+import 'src/mocks/sentinel'
 import type { AlertType } from 'src/types/home.types'
 import type {
   AlertSeverity,

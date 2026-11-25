@@ -86,6 +86,26 @@ export default [
     }
   },
 
+  // Los mocks (MSW) solo existen en test. Si un archivo de la app los importa,
+  // sus datos llegan al bundle de staging/producción. El único punto de entrada
+  // es el import dinámico de src/boot/msw.ts (solo corre con VITE_ENV=test).
+  // scripts/check-dist.mjs lo verifica en el build con el centinela de src/mocks/sentinel.ts.
+  {
+    files: [ 'src/**/*.{ts,js,vue}' ],
+    ignores: [ 'src/mocks/**', 'src/boot/msw.ts' ],
+    rules: {
+      'no-restricted-imports': [ 'error', {
+        patterns: [ {
+          group: [ 'src/mocks', 'src/mocks/*', '**/mocks', '**/mocks/*', '@/mocks', '@/mocks/*' ],
+          message:
+            'No importes src/mocks fuera de src/mocks: sus datos llegarían al bundle de staging/producción. ' +
+            'Los mocks solo se cargan con el import dinámico de src/boot/msw.ts (test). ' +
+            'Para el DevPanel usa src/utils/mock-controls.ts; para datos, pídelos al endpoint (MSW responde).',
+        } ],
+      } ],
+    },
+  },
+
   {
     files: [ 'src-pwa/custom-service-worker.ts' ],
     languageOptions: {

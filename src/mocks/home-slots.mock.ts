@@ -1,3 +1,4 @@
+import 'src/mocks/sentinel'
 import type { AlertItem } from 'src/types/home.types'
 import type { HomeSlotsResponse, MealSlot, SlotMember, SlotStatus } from 'src/types/meal-slot'
 import { getNow } from 'src/utils/clock'

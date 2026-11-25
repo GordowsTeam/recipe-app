@@ -1,3 +1,4 @@
+import 'src/mocks/sentinel'
 import { http, HttpResponse } from 'msw'
 import type { Recipe, RecipeIngredient, RecipeDirection } from 'src/interfaces/RecipeResponse'
 

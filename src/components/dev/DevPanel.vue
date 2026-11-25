@@ -109,12 +109,12 @@
             />
 
             <!-- Día de los mocks del Home (preset de guiones): al elegirlo se aplica su hora sugerida -->
-            <label v-if="mocksActive" class="dev-clock__field">
+            <label v-if="controls" class="dev-clock__field">
               <span class="text-caption">Día de los mocks</span>
               <select v-model="scenarioName" class="dev-clock__input" @change="applyScenario">
                 <option v-if="scenarioName === ''" value="" disabled>Personalizado</option>
-                <option v-for="preset in DAY_PRESET_IDS" :key="preset" :value="preset">
-                  {{ preset }} · {{ DAY_PRESETS[preset].clock }}
+                <option v-for="preset in controls.presets" :key="preset.id" :value="preset.id">
+                  {{ preset.id }} · {{ preset.clock }}
                 </option>
               </select>
             </label>
@@ -259,8 +259,7 @@ import {
   toLocalMinuteIso,
   type TestClockMode,
 } from 'src/utils/clock'
-import { activeMockPreset, setMockPreset } from 'src/mocks/scenario'
-import { DAY_PRESET_IDS, DAY_PRESETS, type DayPresetId } from 'src/mocks/home-slots.mock'
+import { mockControls } from 'src/utils/mock-controls'
 import {
   accountNavItems,
   featureSectionPage,
@@ -393,17 +392,20 @@ const clockModeOptions = [
 
 // Preset del día de los mocks y su hora sugerida, solo con MSW activo.
 // '' = el plan ya no corresponde a un preset (se cambió el guion de una comida).
-const mocksActive = anyMockActive(current)
-const scenarioName = ref<DayPresetId | ''>(activeMockPreset() ?? '')
-const suggestedTime = computed(() =>
-  mocksActive && scenarioName.value !== '' ? DAY_PRESETS[scenarioName.value].clock : null,
-)
+// Los controles los registra boot/msw.ts (src/utils/mock-controls.ts): el panel no
+// importa src/mocks. Sin MSW activo no hay controles y la sección se oculta.
+const controls = anyMockActive(current) ? mockControls() : null
+const scenarioName = ref<string>(controls?.activePreset() ?? '')
+const presetClock = (id: string): string | null =>
+  controls?.presets.find((preset) => preset.id === id)?.clock ?? null
+const suggestedTime = computed(() => presetClock(scenarioName.value))
 
 // Cambia todo el día al preset y pone su hora sugerida
 function applyScenario(): void {
-  if (scenarioName.value === '') return
-  setMockPreset(scenarioName.value)
-  applyClockTime(DAY_PRESETS[scenarioName.value].clock)
+  const clock = presetClock(scenarioName.value)
+  if (!controls || clock === null) return
+  controls.setPreset(scenarioName.value)
+  applyClockTime(clock)
 }
 
 const hasApiSections = listTestFlags(current).some(({ flag }) => flag.enabled && !flag.useMock)
