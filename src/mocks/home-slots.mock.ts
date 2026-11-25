@@ -557,7 +557,7 @@ export function markMockSlotDone(response: HomeSlotsResponse, slotId: string): M
   return markSlotDone(slot)
 }
 
-// Solo para tests
+// Para tests y al cambiar de escenario (src/mocks/scenario.ts)
 export function resetMockSlotUpdates(): void {
   doneSlots.clear()
 }

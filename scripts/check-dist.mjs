@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-const FORBIDDEN_STRINGS = ['DevPanel', 'numa-test-overrides', 'numa-test-clock']
+const FORBIDDEN_STRINGS = ['DevPanel', 'numa-test-overrides', 'numa-test-clock', 'numa-test-scenario']
 const FORBIDDEN_FILES = ['mockServiceWorker.js']
 const TEXT_FILE = /\.(js|mjs|cjs|css|html|json|map|txt|svg|webmanifest)$/i
 

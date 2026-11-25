@@ -100,7 +100,7 @@ const patchMockSlot = mockOrPassthroughWith<{ id: string }>(
   },
 )
 
-// Escenario por URL (?scenario=...), si no el de siempre (ver src/mocks/scenario.ts)
+// Escenario elegido en el DevPanel o por URL (ver src/mocks/scenario.ts)
 const mockScenario = activeMockScenario
 
 // Con mealSlots los avisos se ligan a los slots del mismo escenario; sin él,

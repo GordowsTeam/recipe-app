@@ -108,6 +108,16 @@
               @update:model-value="onClockModeChange"
             />
 
+            <!-- Escenario de los mocks del Home: al elegirlo se aplica su hora sugerida -->
+            <label v-if="mocksActive" class="dev-clock__field">
+              <span class="text-caption">Escenario de los mocks</span>
+              <select v-model="scenarioName" class="dev-clock__input" @change="applyScenario">
+                <option v-for="scenario in HOME_MOCK_SCENARIOS" :key="scenario" :value="scenario">
+                  {{ scenario }} · {{ MOCK_SCENARIO_CLOCK[scenario] }}
+                </option>
+              </select>
+            </label>
+
             <q-btn
               v-if="suggestedTime"
               flat
@@ -248,7 +258,9 @@ import {
   toLocalMinuteIso,
   type TestClockMode,
 } from 'src/utils/clock'
-import { activeMockScenario, suggestedScenarioTime } from 'src/mocks/scenario'
+import type { HomeMockScenario } from 'src/types/meal-slot'
+import { activeMockScenario, setMockScenario } from 'src/mocks/scenario'
+import { HOME_MOCK_SCENARIOS, MOCK_SCENARIO_CLOCK } from 'src/mocks/home-slots.mock'
 import {
   accountNavItems,
   featureSectionPage,
@@ -379,10 +391,18 @@ const clockModeOptions = [
   { label: 'Corriendo', value: 'running' },
 ]
 
-// Hora sugerida del escenario de los mocks (?scenario=...), solo con MSW activo
+// Escenario de los mocks y su hora sugerida, solo con MSW activo
 const mocksActive = anyMockActive(current)
-const scenarioName = mocksActive ? activeMockScenario() : ''
-const suggestedTime = mocksActive ? suggestedScenarioTime() : null
+const scenarioName = ref<HomeMockScenario>(activeMockScenario())
+const suggestedTime = computed(() =>
+  mocksActive ? MOCK_SCENARIO_CLOCK[scenarioName.value] : null,
+)
+
+// Cambia el escenario y pone su hora sugerida: el Home se ve como lo describe
+function applyScenario(): void {
+  setMockScenario(scenarioName.value)
+  applyClockTime(MOCK_SCENARIO_CLOCK[scenarioName.value])
+}
 
 const hasApiSections = listTestFlags(current).some(({ flag }) => flag.enabled && !flag.useMock)
 
