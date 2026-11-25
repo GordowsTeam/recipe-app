@@ -1,7 +1,7 @@
 # Rama `feature/home-claude` — Feature flags, mocks por sección y camino al back
 
-> Resumen reconstruido a partir del código el 2026-10-19.
-> Base: commit `195414c feat: Agrega cambios para manejo de mocks`. **Todo lo de este documento está sin commitear.**
+> Actualizado el 2026-11-25.
+> Base: commit `195414c feat: Agrega cambios para manejo de mocks`. Todo lo de este documento está en commits de la rama `feature/home-claude` (sin subir todavía; ver `git log origin/feature/home-claude..`). Lo único sin commitear es `tsconfig.json` (§7.6).
 
 ---
 
@@ -34,7 +34,7 @@ DevPanel (⚙)        │ sí                                    │   no existe
 | `src/config/navigation.ts` | Única fuente de los menús (sidebar, tabs móviles, menú de cuenta). Cada entrada se liga a su flag de página. También dice a qué página pertenece cada grupo de features (`featureSectionPage`). |
 | `src/composables/useFeatureFlags.ts` | Lee `VITE_ENV`, devuelve los flags del ambiente y expone helpers: `isEnabled()`, `useMock()`, `isPageEnabled()`, `isTestEnv()`. En test mezcla los overrides guardados por el DevPanel. |
 | `src/env.d.ts` | Tipado de `VITE_ENV: 'test' \| 'staging' \| 'production'`. |
-| `.env.test`, `.env.staging`, `.env.production` | Definen `VITE_ENV`. ⚠️ Ver pendiente §7.1: hoy Quasar **no** los carga. |
+| `.env.development`, `.env.production`, `.env.test` | Definen `VITE_ENV` para `quasar dev` (test), `quasar build` local (production) y Vitest (test). CI lo define en el workflow. Ver §3.1. |
 
 ### 2.2 Panel de desarrollo (nuevo) — `src/components/dev/DevPanel.vue`
 
@@ -44,6 +44,8 @@ DevPanel (⚙)        │ sí                                    │   no existe
   - toggle **Mock | API** → `useMock`.
 - **Aplicar y recargar** guarda los cambios en `localStorage` (`numa-test-overrides`) y recarga. **Reset** los borra y vuelve a lo que diga `flags.testing.ts`.
 - Los overrides son **por navegador**: no afectan a nadie más ni se versionan.
+- Secciones aparte de los flags, que no dependen de "Aplicar y recargar": **Hora de la app** con **Día de los mocks** (se aplican al instante, §2.6 y §2.5.1) y **Sesión simulada** (recarga con su propio botón, §2.7).
+- El panel no importa `src/mocks`: lee los controles del día de `src/utils/mock-controls.ts` (§2.5).
 - Se agregó `@tabler/icons-webfont` para los íconos del panel.
 
 ### 2.3 Navegación y rutas controladas por flags
@@ -66,7 +68,9 @@ Ahora:
 - `services/home.service.ts`: `HOME_ENDPOINTS` + una función `fetch` por sección. Si el servidor responde algo que no es JSON (el dev server devuelve `index.html` cuando el endpoint no existe) se trata como error.
 - `composables/useHomeData.ts`: una query de TanStack por sección; si el flag está apagado, **no se hace la petición** (`enabled: false`).
 - `pages/HomePage.vue`: cada sección tiene sus propios estados — **cargando** (skeleton), **error** (`SectionError` con Reintentar), **vacío**, **éxito**. El banner de **sin conexión** se mantiene a nivel página. Una falla ya no tumba al resto (regla 6 de los 5 estados).
-- Con `home.mealSlots` prendido, `HomeSlotsSection` muestra el carrusel de comidas con su propio bloque de avisos (usa también `GET /api/home/alerts`) y la sección de Avisos independiente no se muestra. Con el flag apagado no se renderiza ni se pide nada de comidas.
+- **Avisos con `home.mealSlots` prendido:** la sección de Avisos de `HomePage` (tarjetas `AlertBanner`) no se muestra (`showAlerts = alerts && !mealSlots`). En su lugar, `HomeSlotsSection` muestra el carrusel y debajo **su propio bloque "Avisos"** (`HomeAlertsCompact`, usa también `GET /api/home/alerts`). Ese bloque reúne: los avisos **generales** (sin `slotId`), los de **comidas fuera del carrusel** o más allá de `ALERTS_IN_CARD_MAX_SLOTS`, y las líneas "{comida} sin registrar" (stale). Muestra 2 y "Ver todos (n)". Los avisos de las comidas del carrusel viven en su tarjeta; un aviso nunca está en los dos lugares (`src/utils/alerts.ts`).
+  - **Diseño:** los avisos generales y los de comidas fuera del carrusel viven en el bloque Avisos. Hoy el código lo cumple. Matiz: si `GET /api/home/alerts` falla, el bloque solo muestra las líneas stale, sin decir que los avisos no cargaron (pendiente, §7.6).
+- Con `home.mealSlots` apagado no se renderiza ni se pide nada de comidas, y los avisos se ven en la sección independiente de `HomePage`.
 - `components/common/SectionError.vue` (nuevo): error de una sola sección con botón Reintentar.
 - `types/home.types.ts`: `HomeData` pasa a `HomeGreeting` (solo usuario y fecha).
 
@@ -76,6 +80,10 @@ Ahora:
 - `mocks/handlers/home.handler.ts`: un mock por endpoint. Cada handler pregunta al flag: si `useMock` → responde el mock; si no → `passthrough()` (la petición sigue a la API real).
 - `mocks/handlers/recipe.handler.ts` (nuevo): mocks de "Mis recetas" (listar, borrar, crear) con estado en memoria. Usa `*/api/...` porque `src/api/recipe.ts` llama a `VITE_API_URL` (otro origen). ⚠️ Estos handlers **no** consultan flags (ver §7.3).
 - `mocks/browser.ts`: registra ambos grupos de handlers.
+- **Los mocks no salen de `src/mocks`.** Ningún archivo fuera de `src/mocks` importa de ahí, salvo el import dinámico de `src/boot/msw.ts` (solo corre en test). Lo impone ESLint (`no-restricted-imports` en `eslint.config.js`, con un mensaje que explica por qué). Lo que antes se importaba directo:
+  - `MainLayout`: el usuario del menú sale de `useHomeGreeting()` (la misma caché que el saludo). Sin dato, `SidebarNav` muestra un skeleton mientras carga, o un avatar genérico con "Tu cuenta" si hay error o la sección está apagada. Nunca un nombre inventado.
+  - `DevPanel`: `boot/msw.ts` registra los controles del día (`src/mocks/controls.ts`) en `src/utils/mock-controls.ts`, y el panel los lee de ahí. Sin MSW activo no hay controles y la sección se oculta.
+- **Centinela:** cada archivo de `src/mocks` importa por efecto `src/mocks/sentinel.ts`, que asigna `NUMA_MOCK_DATA_SENTINEL_…` a `globalThis`. `tests/unit/mock-sentinel.test.ts` exige ese import en cada archivo. `check-dist` falla si la cadena llega a `dist/` (§3.1).
 
 #### 2.5.1 Mocks del Home: guiones por comida
 
@@ -89,7 +97,7 @@ Los mocks de `GET /api/home/slots` y de sus avisos ya no son "escenarios" (un d�
 | `unplanned` (por defecto) | Sin receta, con la sugerencia de su comida: Desayuno "La de siempre", Brunch "Yogurt con granola" (1 paso), Comida "Con lo que tienes", Cena "Tu favorita", Lonche "Popular" |
 | `ready_solo` | 40 min, Cass con todos los pasos. Empieza T-40, hecha T+15 |
 | `ready_shared` | 60 min, pasos entre Cass, Adrián y Alejandra. Empieza T-60, hecha T+15 |
-| `delayed` | 40 min, debía empezar T-40 y nunca empieza. 4 avisos desde T-90 (pollo, verduras, "Falta {ingrediente}: Adrián iba a comprarlo" con dueAt T-40, "Cass no ha llegado") |
+| `delayed` | 40 min, debía empezar T-40 y nunca empieza. 4 avisos desde T-90 (pollo, verduras, "Falta {ingrediente}: Adrián iba a comprarlo" con dueAt T-40, "Alejandra no ha llegado"). Regla: un aviso sobre una persona nunca habla del usuario actual (Cass) |
 | `missing_ingredient` | "Falta comprar {ingrediente} antes de las {T-40}" desde T-3h, dueAt T-40. El ingrediente no se compra: nunca empieza |
 | `in_progress_solo` | 50 min, una persona. Empieza T-50, hecha T+5 |
 | `in_progress_shared` | 50 min, Cass y Adrián; aviso info "Adrián confirmó que el pollo está descongelado" desde que empieza |
@@ -123,12 +131,25 @@ Los mocks de `GET /api/home/slots` y de sus avisos ya no son "escenarios" (un d�
 
 - **Para qué:** ver cómo se comporta el Home en distintos momentos del día sin esperar a que lleguen.
 - **Cómo se usa:** DevPanel (⚙) → sección **Hora de la app**. Eliges fecha y hora (con el selector nativo del celular) o tocas un atajo (07:30, 14:00, 20:00, 23:30). **Congelada** deja la hora fija; **Corriendo** parte de esa hora y avanza. **Hora real** borra el override. Se aplica al instante, sin recargar. Con MSW activo, **Día de los mocks** elige el preset de guiones (§2.5.1) y pone su hora sugerida; **Usar hora sugerida** vuelve a esa hora. También se puede elegir por URL: `/spa/?scenario=dia_normal`. El preset se guarda en `numa-test-scenario`. Los atajos de hora solo mueven el reloj: el mismo día se ve distinto a cada hora porque los guiones deciden qué eventos ya ocurrieron.
-- Mientras hay hora simulada, el Home muestra la etiqueta *"Hora simulada · 14:00 · congelada"* abajo a la izquierda. Al tocarla se abre el panel en esa sección.
+- Mientras hay hora simulada, el Home muestra la etiqueta *"Hora simulada · 14:00 · congelada"* abajo a la izquierda (junto a "Sesión simulada" si está activa, §2.7). Al tocarla se abre el panel en esa sección.
 - **Dónde vive:** `src/utils/clock.ts` → `getNow()` es la única función que lee la hora. `useNow()`, los mocks y los handlers MSW la usan; las reglas puras siguen recibiendo `now` por parámetro.
 - **Clave de localStorage:** `numa-test-clock` → `{ mode: 'frozen' | 'running', iso: 'YYYY-MM-DDTHH:MM' (hora local), offsetMs?: number }`. Se guarda aparte de `numa-test-overrides`. Si el valor es inválido se ignora.
 - **Solo afecta al cliente:** las secciones en modo API usan la hora real del backend (el panel lo avisa).
 - **No existe fuera de test:** la rama del override está detrás de `import.meta.env.VITE_ENV === 'test'` y el build la elimina. En el `dist/` de staging no aparece `numa-test-clock`.
 - **Mocks:** horas fijas (desayuno 8:00, brunch 11:00, comida 2:00 pm, cena 8:30 pm; lonche 5:30 pm solo en `dia_rescate`) sobre el día de `getNow()`. Cambiar la hora cambia qué eventos de cada guion ya ocurrieron y los estados derivados (`delayed_*`, `stale`). Ver §2.5.1.
+
+### 2.7 Sesión simulada (solo test)
+
+- **Para qué:** abrir la app y revisar pantallas sin pasar por Cognito.
+- **Cómo se usa:** abre `/spa/?mockAuth=1` (el parámetro se guarda y se quita de la URL), o DevPanel → **Sesión simulada** → *Prender y recargar*. `?mockAuth=0` o *Apagar y recargar* la apaga. **Por defecto está apagada:** sin ella, `quasar dev` pide Cognito como siempre.
+- **Qué hace:**
+  - El guard del router (`src/router/index.ts`) no redirige a `/login`, así que no se llama a Cognito.
+  - La app usa un usuario falso coherente con los mocks: Cass, owner de la casa (`mockSessionUser()`). `MainLayout` lo muestra en el menú mientras el saludo no trae dato.
+  - No hay cierre por inactividad. *Cerrar sesión* apaga la sesión simulada sin llamar a Cognito y vuelve a `/login`.
+  - **No hay token:** las peticiones a la API real fallan, y es lo esperado. Las secciones en modo API muestran su estado de error.
+- Mientras está activa, abajo a la izquierda aparece la etiqueta **"Sesión simulada"** en cualquier página (junto a la de hora simulada en el Home). Al tocarla se abre el panel en esa sección.
+- **Dónde vive:** `src/utils/test-auth.ts`. **Clave de localStorage:** `numa-test-auth` (`'1'` = activa).
+- **No existe fuera de test:** todo va detrás del literal `import.meta.env.VITE_ENV === 'test'`, y el build lo elimina. `check-dist` prohíbe `numa-test-auth`.
 
 ---
 
@@ -188,7 +209,12 @@ Los mocks (MSW) y el DevPanel existen **solo** si `VITE_ENV=test`. La app lee `i
 **Qué hace cada ambiente:**
 
 - **test**: carga `flags.testing.ts` y los overrides del DevPanel. MSW arranca solo si algún flag tiene `useMock: true`. Incluye `mockServiceWorker.js` y el DevPanel.
-- **staging / production**: sus flags fijos, sin mocks. El build elimina las ramas de test. El plugin `numa:drop-mock-service-worker` (`quasar.config.ts`) borra `mockServiceWorker.js` del resultado (sigue en `public/`). `scripts/check-dist.mjs` hace fallar el deploy si el build trae `DevPanel`, `numa-test-overrides`, `numa-test-clock`, `numa-test-scenario` o `mockServiceWorker.js`.
+- **staging / production**: sus flags fijos, sin mocks. El build elimina las ramas de test. El plugin `numa:drop-mock-service-worker` (`quasar.config.ts`) borra `mockServiceWorker.js` del resultado (sigue en `public/`). `scripts/check-dist.mjs` hace fallar el deploy si el build trae:
+  - `DevPanel`, `numa-test-overrides`, `numa-test-clock`, `numa-test-scenario` o `numa-test-auth`;
+  - `mockServiceWorker.js`;
+  - **cualquier dato de mocks**, detectado por el centinela de `src/mocks/sentinel.ts` (§2.5).
+
+  Por qué un centinela y no buscar textos de los mocks: cada archivo de `src/mocks` lo importa por efecto, y un efecto (asignar a `globalThis`) no se puede eliminar por tree-shaking ni minificación. Si cualquier módulo de mocks entra al bundle, entra la cadena, sin importar qué dato se filtró ni cómo se renombró. `check-dist` lee la cadena del propio `sentinel.ts`, así que hay una sola fuente. Probado: con un import temporal de `mockHomeGreeting` en un componente, el build de staging falla en `check-dist`.
 - **Valor desconocido o ausente**: se usa la configuración de producción y se avisa en consola.
 
 **Aviso en consola** (uno por carga, `src/utils/app-env.ts`):
@@ -209,7 +235,7 @@ Los mocks (MSW) y el DevPanel existen **solo** si `VITE_ENV=test`. La app lee `i
 
 ### 4.1 Cambio rápido, solo en mi navegador (test)
 
-1. Correr la app con `VITE_ENV=test` (hoy viene de tu `.env.local`, ver §7.1).
+1. Correr la app con `quasar dev`: `VITE_ENV=test` viene de `.env.development` (versionado, ver §3.1).
 2. Clic en ⚙ (abajo a la derecha).
 3. Marcar/desmarcar páginas o features; elegir **Mock** o **API** por feature.
 4. **Aplicar y recargar**. Para volver a lo del repo: **Reset**.
@@ -365,10 +391,12 @@ Ver nota en §3: `welcomeMessage` encendido sin endpoint real. `mealSlots` se pr
 
 ### 7.6 Menores
 - `featureRegistry.ts` no se usa; o se elimina o se usa para validar los archivos de flags.
-- Datos mock con inconsistencias de nombre/inicial (`Cass` con inicial `S`).
-- `MainLayout` usa `mockHomeGreeting.user` como usuario del sidebar (placeholder hasta tener sesión/casa real).
+- Datos mock con inconsistencias de nombre/inicial (`Cass` con inicial `S` en el saludo y en "Casa").
 - No hay tests unitarios para `useFeatureFlags` (mezcla de overrides) ni para el guard del router.
-- Nada de esto está commiteado: conviene partirlo en commits (flags + DevPanel / navegación + router / Home por secciones / mocks de recetas).
+- **Bug: "Ya terminaste por hoy" sale siempre.** En `HomeSlotsSection.vue` el `v-else` de esa tarjeta quedó pegado al aviso de error de "Ya lo comí" (`v-if="markEaten.isError"`) y no al carrusel: se muestra también cuando hay comidas en el carrusel. Se ve en las capturas de `dia_normal`. Sin arreglar.
+- Con `GET /api/home/alerts` en error, el bloque Avisos solo muestra las líneas stale y no avisa que faltan avisos (§2.4).
+- **`tsconfig.json` sin commitear:** `moduleResolution` cambió de `node` a `bundler`. No es de esta rama; falta decidir si se queda.
+- **Pendiente de §7.1:** confirmar si `release/test` se despliega como `staging` (hoy) o como `test` (con DevPanel y mocks).
 
 ---
 
@@ -378,4 +406,4 @@ Ver nota en §3: `welcomeMessage` encendido sin endpoint real. `mealSlots` se pr
 2. **Contrato:** cada sección define su tipo y endpoint; eso se acuerda con back antes de implementarlo.
 3. **Integración gradual:** sección por sección, `useMock: false` en test → staging → producción, sin tocar componentes.
 4. **Releases seguros:** lo que no está aprobado vive en el código pero apagado en staging/producción; se libera cambiando un flag.
-5. **Siguiente paso técnico:** resolver §7.1 (que cada deploy sepa su ambiente), luego §7.2 y §7.3.
+5. **Siguiente paso técnico:** §7.2 (endpoints relativos) y §7.3 (mocks de "Mis recetas" sin flag). §7.1 está resuelto salvo la pregunta de `release/test`.
