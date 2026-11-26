@@ -33,16 +33,13 @@ export default [
    * pluginVue.configs["flat/recommended"]
    *   -> Above, plus rules to enforce subjective community defaults to ensure consistency.
    */
-  ...pluginVue.configs[ 'flat/essential' ],
+  ...pluginVue.configs['flat/essential'],
 
   {
     files: ['**/*.ts', '**/*.vue'],
     rules: {
-      '@typescript-eslint/consistent-type-imports': [
-        'error',
-        { prefer: 'type-imports' }
-      ],
-    }
+      '@typescript-eslint/consistent-type-imports': ['error', { prefer: 'type-imports' }],
+    },
   },
   // https://github.com/vuejs/eslint-config-typescript
   ...vueTsEslintConfig({
@@ -51,13 +48,13 @@ export default [
     // https://typescript-eslint.io/users/configs#recommended-configurations
     extends: [
       // By default, only the 'recommendedTypeChecked' rules are enabled.
-      'recommendedTypeChecked'
+      'recommendedTypeChecked',
       // You can also manually enable the stylistic rules.
       // "stylistic",
 
       // Other utility configurations, such as 'eslintRecommended', (note that it's in camelCase)
       // are also extendable here. But we don't recommend using them directly.
-    ]
+    ],
   }),
 
   {
@@ -73,8 +70,8 @@ export default [
         cordova: 'readonly',
         Capacitor: 'readonly',
         chrome: 'readonly', // BEX related
-        browser: 'readonly' // BEX related
-      }
+        browser: 'readonly', // BEX related
+      },
     },
 
     // add your custom rules here
@@ -82,8 +79,8 @@ export default [
       'prefer-promise-reject-errors': 'off',
 
       // allow debugger during development only
-      'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off'
-    }
+      'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',
+    },
   },
 
   // Los mocks (MSW) solo existen en test. Si un archivo de la app los importa,
@@ -91,29 +88,34 @@ export default [
   // es el import dinámico de src/boot/msw.ts (solo corre con VITE_ENV=test).
   // scripts/check-dist.mjs lo verifica en el build con el centinela de src/mocks/sentinel.ts.
   {
-    files: [ 'src/**/*.{ts,js,vue}' ],
-    ignores: [ 'src/mocks/**', 'src/boot/msw.ts' ],
+    files: ['src/**/*.{ts,js,vue}'],
+    ignores: ['src/mocks/**', 'src/boot/msw.ts'],
     rules: {
-      'no-restricted-imports': [ 'error', {
-        patterns: [ {
-          group: [ 'src/mocks', 'src/mocks/*', '**/mocks', '**/mocks/*', '@/mocks', '@/mocks/*' ],
-          message:
-            'No importes src/mocks fuera de src/mocks: sus datos llegarían al bundle de staging/producción. ' +
-            'Los mocks solo se cargan con el import dinámico de src/boot/msw.ts (test). ' +
-            'Para el DevPanel usa src/utils/mock-controls.ts; para datos, pídelos al endpoint (MSW responde).',
-        } ],
-      } ],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['src/mocks', 'src/mocks/*', '**/mocks', '**/mocks/*', '@/mocks', '@/mocks/*'],
+              message:
+                'No importes src/mocks fuera de src/mocks: sus datos llegarían al bundle de staging/producción. ' +
+                'Los mocks solo se cargan con el import dinámico de src/boot/msw.ts (test). ' +
+                'Para el DevPanel usa src/utils/mock-controls.ts; para datos, pídelos al endpoint (MSW responde).',
+            },
+          ],
+        },
+      ],
     },
   },
 
   {
-    files: [ 'src-pwa/custom-service-worker.ts' ],
+    files: ['src-pwa/custom-service-worker.ts'],
     languageOptions: {
       globals: {
-        ...globals.serviceworker
-      }
-    }
+        ...globals.serviceworker,
+      },
+    },
   },
 
-  prettierSkipFormatting
+  prettierSkipFormatting,
 ]

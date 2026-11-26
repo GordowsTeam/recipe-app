@@ -1,15 +1,15 @@
-import { defineRouter } from '#q-app/wrappers';
+import { defineRouter } from '#q-app/wrappers'
 import {
   createMemoryHistory,
   createRouter,
   createWebHashHistory,
   createWebHistory,
   type RouteRecordNameGeneric,
-} from 'vue-router';
-import routes from './routes';
-import { isPageEnabled } from 'src/composables/useFeatureFlags';
-import { mainNavItems, pageForRoute } from 'src/config/navigation';
-import { isMockAuthActive } from 'src/utils/test-auth';
+} from 'vue-router'
+import routes from './routes'
+import { isPageEnabled } from 'src/composables/useFeatureFlags'
+import { mainNavItems, pageForRoute } from 'src/config/navigation'
+import { isMockAuthActive } from 'src/utils/test-auth'
 
 interface JwtPayload {
   exp?: number
@@ -66,7 +66,9 @@ const hasValidSession = (): boolean => {
 export default defineRouter(function (/* { store, ssrContext } */) {
   const createHistory = process.env.SERVER
     ? createMemoryHistory
-    : (process.env.VUE_ROUTER_MODE === 'history' ? createWebHistory : createWebHashHistory);
+    : process.env.VUE_ROUTER_MODE === 'history'
+      ? createWebHistory
+      : createWebHashHistory
 
   const Router = createRouter({
     scrollBehavior: () => ({ left: 0, top: 0 }),
@@ -76,7 +78,7 @@ export default defineRouter(function (/* { store, ssrContext } */) {
     // quasar.conf.js -> build -> vueRouterMode
     // quasar.conf.js -> build -> publicPath
     history: createHistory(process.env.VUE_ROUTER_BASE ?? '/'),
-  });
+  })
 
   Router.beforeEach((to, from, next) => {
     // Sesión simulada (solo test, src/utils/test-auth.ts): no se pasa por Cognito
@@ -96,5 +98,5 @@ export default defineRouter(function (/* { store, ssrContext } */) {
     }
   })
 
-  return Router;
-});
+  return Router
+})

@@ -20,12 +20,7 @@
     </q-page-container>
 
     <q-footer v-if="$q.screen.lt.md" bordered class="bg-white">
-      <q-tabs
-        indicator-color="primary"
-        active-color="primary"
-        inactive-color="grey-7"
-        dense
-      >
+      <q-tabs indicator-color="primary" active-color="primary" inactive-color="grey-7" dense>
         <q-route-tab
           v-for="item in navItems"
           :key="item.routeName"
@@ -130,7 +125,7 @@ watch(
   (auth) => {
     if (auth) void fetchFavorites()
   },
-  { immediate: true }
+  { immediate: true },
 )
 
 /* IDLE + REFRESH */
@@ -157,15 +152,18 @@ const checkAndRefreshToken = async (): Promise<void> => {
 }
 
 onMounted(() => {
-  activityEvents.forEach(e => window.addEventListener(e, resetIdleTimer))
+  activityEvents.forEach((e) => window.addEventListener(e, resetIdleTimer))
   resetIdleTimer()
 
-  setInterval(() => {
-    void checkAndRefreshToken()
-  }, 2 * 60 * 1000)
+  setInterval(
+    () => {
+      void checkAndRefreshToken()
+    },
+    2 * 60 * 1000,
+  )
 })
 
 onBeforeUnmount(() => {
-  activityEvents.forEach(e => window.removeEventListener(e, resetIdleTimer))
+  activityEvents.forEach((e) => window.removeEventListener(e, resetIdleTimer))
 })
 </script>

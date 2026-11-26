@@ -39,7 +39,11 @@ export const mockMyRecipes: Recipe[] = [
     mealTypes: ['Comida'],
     directions: [
       { step: '1', image: '', instructionText: 'Cuece y deshebra el pollo.' },
-      { step: '2', image: '', instructionText: 'Prepara la salsa poblana y baña las tortillas rellenas.' },
+      {
+        step: '2',
+        image: '',
+        instructionText: 'Prepara la salsa poblana y baña las tortillas rellenas.',
+      },
     ],
     recipeSourceType: '5',
     description: 'Clásico casero con salsa poblana.',
@@ -67,7 +71,13 @@ export const mockMyRecipes: Recipe[] = [
     totalTime: 15,
     cuisinTypes: ['Mexicana'],
     mealTypes: ['Botana', 'Comida'],
-    directions: [{ step: '1', image: '', instructionText: 'Corta la jícama y el pepino en bastones y mezcla con limón y chile.' }],
+    directions: [
+      {
+        step: '1',
+        image: '',
+        instructionText: 'Corta la jícama y el pepino en bastones y mezcla con limón y chile.',
+      },
+    ],
     recipeSourceType: '2',
     description: 'Fresca y rápida, ideal para acompañar.',
     isSaved: true,
@@ -128,7 +138,16 @@ interface CreateRecipeBody {
 }
 
 function toIngredient(text: string): RecipeIngredient {
-  return { text, quantity: 0, measure: '', weight: 0, food: text, foodCategory: 0, foodCategoryId: '', image: '' }
+  return {
+    text,
+    quantity: 0,
+    measure: '',
+    weight: 0,
+    food: text,
+    foodCategory: 0,
+    foodCategoryId: '',
+    image: '',
+  }
 }
 
 function toDirection(instructionText: string, index: number): RecipeDirection {
