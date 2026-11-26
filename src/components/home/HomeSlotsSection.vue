@@ -36,13 +36,14 @@
           @action="onAction"
           @more-options="(slot) => openSlot(slot)"
         />
-        <!-- "Ya lo comí" no se guardó: el cache ya volvió al estado anterior -->
+        <!-- "Ya lo comí" no se guardó: el cache ya volvió al estado anterior.
+             Independiente de la tarjeta de fin del día. -->
         <div v-if="markEaten.isError.value" class="home-slots__save-error" role="alert">
           <i class="ti ti-alert-circle" aria-hidden="true" />
           No pudimos guardar que ya comiste. Intenta de nuevo.
         </div>
-        <!-- Sin comida accionable hoy -->
-        <q-card v-else flat bordered class="home-slots__done">
+        <!-- Solo sin ninguna comida en el carrusel (todas hechas, omitidas o pasadas) -->
+        <q-card v-if="!slides.length" flat bordered class="home-slots__done">
           <q-card-section>
             <div class="text-subtitle1 text-weight-medium">Ya terminaste por hoy</div>
             <router-link v-if="showWeek" :to="{ name: 'week' }" class="home-slots__link">
