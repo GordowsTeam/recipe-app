@@ -11,10 +11,31 @@ export interface MockDayPresetOption {
   clock: string // "HH:MM": hora sugerida
 }
 
+export interface MockScriptOption {
+  id: string
+  label: string // nombre en español para el select
+}
+
+export interface MockMealOption {
+  slotId: string
+  label: string // "Desayuno"
+  clock: string // "HH:MM"
+  temporary: boolean // comida temporal (Lonche): se puede quitar del día
+}
+
+export interface MockMealRow extends MockMealOption {
+  scriptId: string
+}
+
 export interface MockControls {
   presets: readonly MockDayPresetOption[]
-  activePreset: () => string | null // null: el plan ya no es un preset
+  scripts: readonly MockScriptOption[]
+  temporaryMeals: readonly MockMealOption[]
+  activePreset: () => string | null // null: el plan no coincide con ningún preset
   setPreset: (id: string) => void
+  meals: () => MockMealRow[] // comidas del plan activo, en orden de hora
+  setMealScript: (slotId: string, scriptId: string) => void
+  setTemporaryMeal: (slotId: string, on: boolean) => void
 }
 
 let controls: MockControls | null = null

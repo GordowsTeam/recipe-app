@@ -12,7 +12,7 @@ import { getNow } from 'src/utils/clock'
 // Nada fuera de src/mocks los importa (eslint.config.js): MainLayout toma el
 // usuario del menú de GET /api/home/greeting, que en test responde este mock.
 export const mockHomeGreeting: HomeGreeting = {
-  user: { name: 'Cass', initial: 'S', plan: 'free' },
+  user: { name: 'Cass', initial: 'C', plan: 'free' },
   date: 'Martes 8 de enero',
 }
 
@@ -36,7 +36,7 @@ export const mockHouseMembers: HouseMember[] = [
   {
     id: '1',
     name: 'Cass',
-    initial: 'S',
+    initial: 'C',
     role: 'owner',
     isCurrentUser: true,
     task: 'Cocinar pollo · 8am',

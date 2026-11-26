@@ -132,6 +132,30 @@
               </select>
             </label>
 
+            <!-- Guion de cada comida: se aplica al instante y no toca las demás -->
+            <div v-if="controls" class="dev-meals" role="group" aria-label="Guion de cada comida">
+              <label v-for="meal in mealRows" :key="meal.slotId" class="dev-clock__field">
+                <span class="text-caption">{{ meal.label }} · {{ meal.clock }}</span>
+                <select
+                  :value="meal.scriptId"
+                  class="dev-clock__input"
+                  @change="onMealScriptChange(meal.slotId, $event)"
+                >
+                  <option v-for="script in controls.scripts" :key="script.id" :value="script.id">
+                    {{ script.label }}
+                  </option>
+                </select>
+              </label>
+              <q-toggle
+                v-for="meal in controls.temporaryMeals"
+                :key="meal.slotId"
+                :model-value="mealRows.some((row) => row.slotId === meal.slotId)"
+                :label="`${meal.label} temporal · ${meal.clock}`"
+                class="dev-meals__toggle"
+                @update:model-value="(on: boolean) => onTemporaryMealToggle(meal.slotId, on)"
+              />
+            </div>
+
             <q-btn
               v-if="suggestedTime"
               flat
@@ -310,7 +334,7 @@ import {
   toLocalMinuteIso,
   type TestClockMode,
 } from 'src/utils/clock'
-import { mockControls } from 'src/utils/mock-controls'
+import { mockControls, type MockMealRow } from 'src/utils/mock-controls'
 import { isMockAuthActive, setMockAuth } from 'src/utils/test-auth'
 import {
   accountNavItems,
@@ -453,12 +477,37 @@ const presetClock = (id: string): string | null =>
   controls?.presets.find((preset) => preset.id === id)?.clock ?? null
 const suggestedTime = computed(() => presetClock(scenarioName.value))
 
-// Cambia todo el día al preset y pone su hora sugerida
+// Comidas del plan activo con su guion (incluye el Lonche si está en el día)
+const mealRows = ref<MockMealRow[]>(controls?.meals() ?? [])
+
+// Relee el plan: filas por comida y preset ('' = "Personalizado")
+function refreshPlan(): void {
+  if (!controls) return
+  mealRows.value = controls.meals()
+  scenarioName.value = controls.activePreset() ?? ''
+}
+
+// Cambia todo el día al preset (reemplaza el plan completo) y pone su hora sugerida
 function applyScenario(): void {
   const clock = presetClock(scenarioName.value)
   if (!controls || clock === null) return
   controls.setPreset(scenarioName.value)
+  refreshPlan()
   applyClockTime(clock)
+}
+
+function onMealScriptChange(slotId: string, event: Event): void {
+  if (!controls) return
+  controls.setMealScript(slotId, (event.target as HTMLSelectElement).value)
+  refreshPlan()
+  void queryClient.invalidateQueries()
+}
+
+function onTemporaryMealToggle(slotId: string, on: boolean): void {
+  if (!controls) return
+  controls.setTemporaryMeal(slotId, on)
+  refreshPlan()
+  void queryClient.invalidateQueries()
 }
 
 const hasApiSections = listTestFlags(current).some(({ flag }) => flag.enabled && !flag.useMock)
@@ -647,6 +696,17 @@ function reset(): void {
 .dev-clock__shortcut[aria-pressed='true'] {
   background: var(--q-primary) !important;
   color: #fff !important;
+}
+
+.dev-meals {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.dev-meals__toggle {
+  min-height: 44px;
 }
 
 .dev-clock__note {
