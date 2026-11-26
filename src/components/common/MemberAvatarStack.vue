@@ -18,7 +18,7 @@
         <q-avatar size="22px" class="avatar-stack__avatar">{{ member.initial }}</q-avatar>
         <span class="avatar-stack__name">{{ member.name }}</span>
         <q-badge v-if="member.isCurrentUser" rounded class="avatar-stack__me">Tú</q-badge>
-        <span class="avatar-stack__steps">· {{ stepsText(member.assignedSteps) }}</span>
+        <span class="avatar-stack__steps">· {{ stepsText(member) }}</span>
       </q-chip>
       <!-- Sin nombres: solo círculos encimados -->
       <q-avatar v-else size="28px" class="avatar-stack__avatar">{{ member.initial }}</q-avatar>
@@ -51,13 +51,18 @@ const props = withDefaults(defineProps<MemberAvatarStackProps>(), { max: 3 })
 const visible = computed(() => props.members.slice(0, props.max))
 const hiddenCount = computed(() => Math.max(0, props.members.length - props.max))
 
-function stepsText(steps: number): string {
-  return `${steps} ${steps === 1 ? 'paso' : 'pasos'}`
+// "4 pasos", o "2/4 pasos" cuando viene doneSteps
+function stepsText(member: SlotMember): string {
+  const steps = member.assignedSteps
+  const unit = steps === 1 ? 'paso' : 'pasos'
+  return member.doneSteps === undefined
+    ? `${steps} ${unit}`
+    : `${member.doneSteps}/${steps} ${unit}`
 }
 
 function memberText(member: SlotMember): string {
   const name = member.isCurrentUser ? `${member.name} (tú)` : member.name
-  return `${name} · ${stepsText(member.assignedSteps)}`
+  return `${name} · ${stepsText(member)}`
 }
 
 // Un solo texto para lectores de pantalla, con todos los participantes

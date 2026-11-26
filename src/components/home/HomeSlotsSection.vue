@@ -64,7 +64,9 @@
     <HomeAlertsCompact
       v-if="!slotsQuery.isLoading.value"
       :items="stripItems"
+      :error="alertsQuery.isError.value"
       @select="onSelectStripItem"
+      @retry="alertsQuery.refetch()"
       @see-all="router.push({ name: 'alerts-list' })"
     />
   </div>
@@ -108,7 +110,8 @@ const now = useNow()
 
 const slots = computed<MealSlot[]>(() => slotsQuery.data.value?.slots ?? [])
 
-// home.alerts apagado, cargando o con error → sin avisos; las comidas siguen
+// home.alerts apagado, cargando o con error → sin avisos; las comidas siguen.
+// Con error, el bloque Avisos lo dice en una línea con Reintentar.
 const alerts = computed<AlertItem[]>(() =>
   alertsQuery.isError.value ? [] : (alertsQuery.data.value ?? []),
 )

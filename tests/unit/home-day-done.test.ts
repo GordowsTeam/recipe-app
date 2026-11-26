@@ -111,3 +111,25 @@ describe('"Ya terminaste por hoy"', () => {
     expect(wrapper.text()).not.toContain(DONE_TEXT)
   })
 })
+
+describe('bloque Avisos cuando falla GET /api/home/alerts', () => {
+  it('muestra "No pudimos cargar los avisos" con Reintentar, además de las comidas sin registrar', async () => {
+    at(13, 30) // el Brunch quedó sin registrar
+    let fail = true
+    server.use(
+      http.get(HOME_ENDPOINTS.alerts, () =>
+        fail ? HttpResponse.json({ message: 'falló' }, { status: 500 }) : undefined,
+      ),
+    )
+    const wrapper = await mountHome()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('No pudimos cargar los avisos'))
+    const block = wrapper.find('.home-alerts')
+    expect(block.text()).toContain('Brunch sin registrar')
+
+    fail = false
+    const retry = block.findAll('button').find((b) => b.text().includes('Reintentar'))
+    await retry?.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).not.toContain('No pudimos cargar los avisos'))
+    expect(wrapper.find('.home-alerts').text()).toContain('Brunch sin registrar')
+  })
+})

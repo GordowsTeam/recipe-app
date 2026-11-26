@@ -37,6 +37,18 @@
 
       <SlotStatusChip :state="displayState" class="meal-hero__status" />
 
+      <!-- Preparación anticipada: adelantada, en el refri o congelada -->
+      <div v-if="preparedLabel" class="meal-hero__prepared">
+        <i
+          class="ti"
+          :class="
+            mealSlot.preparedAhead?.storage === 'frozen' ? 'ti-snowflake' : 'ti-tools-kitchen-2'
+          "
+          aria-hidden="true"
+        />
+        {{ preparedLabel }}
+      </div>
+
       <!-- Contenido según estado -->
       <div class="meal-hero__content">
         <template v-if="displayState === 'unplanned'">
@@ -133,6 +145,7 @@ import type { SlotAlertSummary } from 'src/types/home.types'
 import type { MealSlot, SlotAction, SlotDisplayState, SuggestionSource } from 'src/types/meal-slot'
 import { formatList, formatTime } from 'src/utils/format'
 import { isQuickSuggestion } from 'src/utils/slot-updates'
+import { preparedAheadLabel } from 'src/utils/relative-day'
 import SlotStatusChip from 'src/components/home/SlotStatusChip.vue'
 import SlotAlertBadge from 'src/components/home/SlotAlertBadge.vue'
 import SlotProgress from 'src/components/home/SlotProgress.vue'
@@ -180,6 +193,8 @@ const moreLabel = computed(() =>
     ? 'Ver una de mis favoritas'
     : 'Ver otras opciones',
 )
+
+const preparedLabel = computed(() => preparedAheadLabel(props.mealSlot, props.now))
 
 const title = computed(() => `${props.mealSlot.label} · ${formatTime(props.mealSlot.targetTime)}`)
 const startBy = computed(() => (props.mealSlot.startBy ? formatTime(props.mealSlot.startBy) : null))
@@ -305,6 +320,21 @@ const cta = computed<{ label: string; action: SlotAction }>(() => {
 
 .meal-hero__status {
   align-self: flex-start;
+}
+
+.meal-hero__prepared {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-neutral);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
 }
 
 .meal-hero__content {

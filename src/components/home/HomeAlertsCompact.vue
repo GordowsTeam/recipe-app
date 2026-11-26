@@ -1,7 +1,29 @@
 <template>
-  <section v-if="items.length" class="home-alerts" aria-labelledby="home-alerts-title">
+  <section v-if="items.length || error" class="home-alerts" aria-labelledby="home-alerts-title">
     <div id="home-alerts-title" class="text-subtitle1 text-weight-medium q-mb-xs">Avisos</div>
     <q-list bordered separator class="home-alerts__list">
+      <!-- GET /api/home/alerts falló: una línea compacta; las comidas sin registrar siguen -->
+      <q-item v-if="error" class="home-alerts__item home-alerts__error" role="alert">
+        <q-item-section avatar class="home-alerts__icon-section">
+          <i
+            class="ti ti-cloud-off home-alerts__icon home-alerts__icon--muted"
+            aria-hidden="true"
+          />
+        </q-item-section>
+        <q-item-section class="home-alerts__text">No pudimos cargar los avisos</q-item-section>
+        <q-item-section side>
+          <q-btn
+            flat
+            dense
+            no-caps
+            color="primary"
+            label="Reintentar"
+            class="home-alerts__retry"
+            @click="$emit('retry')"
+          />
+        </q-item-section>
+      </q-item>
+
       <q-item
         v-for="item in visible"
         :key="item.id"
@@ -46,9 +68,11 @@ import type { AlertSeverity } from 'src/types/meal-slot'
 import { ALERTS_STRIP_MAX_ITEMS } from 'src/config/meal-slots'
 
 // Bloque Avisos compacto: avisos generales y comidas sin registrar, ya
-// ordenados por urgencia (buildStripItems). Sin items no se renderiza.
+// ordenados por urgencia (buildStripItems). Con error (no cargaron los avisos)
+// muestra además una línea con Reintentar. Sin items ni error no se renderiza.
 interface HomeAlertsCompactProps {
   items: StripItem[]
+  error?: boolean | undefined
 }
 
 const props = defineProps<HomeAlertsCompactProps>()
@@ -56,6 +80,7 @@ const props = defineProps<HomeAlertsCompactProps>()
 defineEmits<{
   select: [item: StripItem]
   'see-all': []
+  retry: []
 }>()
 
 // La gravedad se distingue también por ícono y por texto oculto, no solo por color
@@ -95,6 +120,14 @@ const visible = computed(() => props.items.slice(0, ALERTS_STRIP_MAX_ITEMS))
 
 .home-alerts__icon--critical {
   color: var(--numa-alert-critical);
+}
+
+.home-alerts__icon--muted {
+  color: var(--text-muted);
+}
+
+.home-alerts__retry {
+  min-height: 44px;
 }
 
 .home-alerts__text {
