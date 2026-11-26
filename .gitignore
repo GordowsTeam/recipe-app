@@ -38,3 +38,6 @@ yarn.lock
 *.base64
 *.keystore
 .env.*.local
+
+# Capturas locales (yarn shots)
+/screenshots
